@@ -200,7 +200,7 @@ function layout() {
   if (!attn?.confirm && keysOn) { holdKeys(false); onKey = undefined; voiceAnswer = undefined; }
   msgBox.hidden = !attn;
   workBox.hidden = !work || !!attn;
-  const tall = !!attn || !workBox.hidden || !chatBox.hidden;
+  const tall = !!attn || !workBox.hidden || !chatBox.hidden || !paletteBox.hidden;
   // The status line (done, opened Safari...) always shows in the island; his hands' also shows by the cursor.
   // Between messages the right ear keeps what lasts: a meeting about to start, the focus timer, the song playing.
   // Holding fn to dictate comes first: it's what you're doing right now. The mic dot beside it moves with your voice.
@@ -618,10 +618,89 @@ island.addEventListener('drop', (e) => {
   if (file?.path) fetch('/drop', { method: 'POST', body: JSON.stringify({ path: file.path }) }).catch(() => {});
 });
 
+const paletteBox = document.getElementById('palette')!;
+const paletteIn = paletteBox.querySelector<HTMLInputElement>('input')!;
+const paletteList = paletteBox.querySelector<HTMLElement>('.list')!;
+type PaletteItem = { label: string; tag: string; run: () => void };
+let paletteItems: PaletteItem[] = [];
+let paletteSel = 0;
+
+function closePalette() {
+  paletteBox.hidden = true;
+  paletteIn.value = '';
+}
+
+function renderPalette() {
+  const q = paletteIn.value.trim().toLowerCase();
+  const filtered = paletteItems.filter((it) => !q || it.label.toLowerCase().includes(q) || it.tag.toLowerCase().includes(q)).slice(0, 8);
+  paletteSel = Math.max(0, Math.min(paletteSel, filtered.length - 1));
+  paletteList.replaceChildren(...filtered.map((it, i) => {
+    const btn = document.createElement('button');
+    btn.className = `item${i === paletteSel ? ' sel' : ''}`;
+    const lbl = document.createElement('span');
+    lbl.textContent = it.label;
+    const tag = document.createElement('small');
+    tag.textContent = it.tag;
+    btn.append(lbl, tag);
+    btn.onclick = () => { closePalette(); it.run(); };
+    return btn;
+  }));
+}
+
+async function openPalette() {
+  chatBox.hidden = true;
+  paletteBox.hidden = false;
+  paletteIn.value = '';
+  paletteSel = 0;
+  const runChat = (text: string) => { fetch('/chat', { method: 'POST', body: JSON.stringify({ text }) }).catch(() => {}); };
+  const snap = (pos: string) => { fetch('/snap', { method: 'POST', body: JSON.stringify({ pos }) }).catch(() => {}); };
+  const base: PaletteItem[] = [
+    { label: 'Snap Window Left Half', tag: 'Snap', run: () => snap('left') },
+    { label: 'Snap Window Right Half', tag: 'Snap', run: () => snap('right') },
+    { label: 'Maximize Window', tag: 'Snap', run: () => snap('max') },
+    { label: 'Center Window', tag: 'Snap', run: () => snap('center') },
+    { label: 'Toggle Dark Mode', tag: 'System', run: () => runChat('toggle dark mode') },
+    { label: 'Lock Screen', tag: 'System', run: () => runChat('lock the screen') },
+    { label: 'Start Focus Session (25m)', tag: 'Focus', run: () => { fetch('/pomodoro', { method: 'POST', body: JSON.stringify({ on: true }) }).catch(() => {}); } },
+    { label: 'Start 5m Timer', tag: 'Timer', run: () => runChat('timer 5m') },
+    { label: 'Focus Sound: Brown Noise', tag: 'Audio', run: () => setFocusSound('brown') },
+    { label: 'Focus Sound: Soft Rain', tag: 'Audio', run: () => setFocusSound('rain') },
+    { label: 'Focus Sound: Lo-Fi Pad', tag: 'Audio', run: () => setFocusSound('lofi') },
+    { label: 'Focus Sound: Off', tag: 'Audio', run: () => setFocusSound('off') },
+    { label: 'Copy Text on Screen (OCR)', tag: 'Vision', run: () => runChat('copy text on screen') },
+    { label: 'Scan QR Code on Screen', tag: 'Vision', run: () => runChat('read qr code') },
+    { label: 'List My To-Dos', tag: 'To-Do', run: () => runChat('list my todos') },
+    { label: 'List Running Dev Servers', tag: 'Dev', run: () => runChat('what dev servers are running') },
+  ];
+  paletteItems = base;
+  renderPalette();
+  paletteIn.focus();
+  try {
+    const { items } = await (await fetch('/clipboard')).json() as { items: { text: string }[] };
+    const clipItems: PaletteItem[] = (items ?? []).slice(0, 6).map((c) => ({
+      label: c.text.replace(/\s+/g, ' ').slice(0, 42),
+      tag: 'Clipboard',
+      run: () => { navigator.clipboard?.writeText(c.text).catch(() => {}); say('copied', 'ambient', false, 'done', undefined, 'bolt'); },
+    }));
+    paletteItems = [...base, ...clipItems];
+    if (!paletteBox.hidden) renderPalette();
+  } catch {}
+}
+
+paletteIn.addEventListener('input', () => { paletteSel = 0; renderPalette(); });
+paletteIn.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { closePalette(); return; }
+  const buttons = [...paletteList.querySelectorAll<HTMLButtonElement>('.item')];
+  if (e.key === 'ArrowDown') { e.preventDefault(); paletteSel = Math.min(buttons.length - 1, paletteSel + 1); renderPalette(); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); paletteSel = Math.max(0, paletteSel - 1); renderPalette(); }
+  else if (e.key === 'Enter' && buttons[paletteSel]) { e.preventDefault(); buttons[paletteSel].click(); }
+});
+
 const api = {
   root, bones, poser, say, play, hold, handle, presence, anim, time, prefs, shell, scene, camera, controls, face,
   focusSound: (mode: FocusSound) => setFocusSound(mode),
-  openChat: () => { desktop?.focus(); openChat(true); }, talkByVoice, talkKey, setHandsFree, get handsFree() { return handsFree; },
+  openPalette: () => { desktop?.focus(); openPalette(); },
+  openChat: () => { closePalette(); desktop?.focus(); openChat(true); }, talkByVoice, talkKey, setHandsFree, get handsFree() { return handsFree; },
   render: () => renderer.render(scene, camera),
   get forced() { return forced; },
   setListen: (on: boolean) => { listen = on; },

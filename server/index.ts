@@ -15,6 +15,8 @@ import { TodoStore } from './todos.ts';
 import { ClipboardMonitor } from './clipboard.ts';
 import { DevMonitor } from './devmon.ts';
 import { TimerManager } from './timers.ts';
+import { DownloadsWatcher } from './downloads.ts';
+import { snapFrontWindow, type SnapPosition } from './window.ts';
 import { act, answer, ask, HandsError, holdCursor, instant, openSetup, runTask, sayAtCursor, stop, taskApp, watchFn } from './hands.ts';
 import { tidy } from './dictate.ts';
 import { cloneReady, speakClone, startCloneVoice, transcribe, VoiceError } from './voice.ts';
@@ -228,10 +230,15 @@ function handleFocus(req: http.IncomingMessage, res: http.ServerResponse) {
     res.writeHead(200, { 'Content-Type': 'application/json' }).end('{}');
     let session: unknown, thread: unknown, url: unknown, app: unknown;
     try { ({ session, thread, url, app } = JSON.parse(body)); } catch { /* no session: fall back to the last app */ }
-    // A PR tile or local dev server tile: open in browser (macOS & Windows).
+    // A PR tile, local dev server tile, or downloaded file: open safely.
     if (typeof url === 'string' && (/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/.test(url) || /^http:\/\/localhost:\d{1,5}\/?$/.test(url))) {
       if (process.platform === 'darwin') spawn('open', [url], { stdio: 'ignore' }).on('error', () => {});
       else if (process.platform === 'win32') spawn('cmd', ['/c', 'start', '""', url], { stdio: 'ignore' }).on('error', () => {});
+      return;
+    }
+    if (typeof url === 'string' && url.startsWith(path.join(os.homedir(), 'Downloads')) && fs.existsSync(url)) {
+      if (process.platform === 'darwin') spawn('open', ['-R', url], { stdio: 'ignore' }).on('error', () => {});
+      else if (process.platform === 'win32') spawn('explorer', [`/select,${url}`], { stdio: 'ignore' }).on('error', () => {});
       return;
     }
     // The update tile: Bob's own new DMG, straight to Downloads.
@@ -436,6 +443,16 @@ server.on('request', (req, res) => {
   }
   if (req.method === 'GET' && path === '/clipboard') return sendJson(res, { items: clipboard.list() });
   if (req.method === 'POST' && path === '/clipboard/clear') { clipboard.clear(); return sendJson(res, {}); }
+  if (req.method === 'POST' && path === '/snap') {
+    readJson(req).then(async (b) => {
+      const pos = String(b.pos ?? '') as SnapPosition;
+      if (!['left', 'right', 'max', 'center', 'top', 'bottom'].includes(pos)) return res.writeHead(400).end();
+      const msg = await snapFrontWindow(pos).catch(() => 'Snap failed.');
+      broadcast({ session: 'ambient', state: 'done', bubble: msg, icon: 'bolt' });
+      sendJson(res, { ok: true, message: msg });
+    });
+    return;
+  }
   if (req.method === 'POST' && path === '/drop') {
     readJson(req, 4096).then(async (b) => {
       const filePath = typeof b.path === 'string' ? b.path : '';
@@ -488,9 +505,11 @@ const todos = new TodoStore(broadcast);
 const clipboard = new ClipboardMonitor(broadcast);
 const devMon = new DevMonitor(broadcast);
 const timers = new TimerManager(broadcast);
+const downloads = new DownloadsWatcher(broadcast);
 
 let ambient: ReturnType<typeof startAmbient> = { focus: () => {}, mood: () => 'idle', configure: () => {}, now: () => ({ track: null, focus: false, focusEnds: 0 }), music: async () => null, song: () => null };
 server.listen(PORT, HOST, () => {
+  downloads.start();
   let tickCount = 0;
   ambient = startAmbient(broadcast, (away, batterySaver) => {
     tickCount++;

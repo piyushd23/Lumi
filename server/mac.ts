@@ -7,6 +7,7 @@ import os from 'node:os';
 import { promisify } from 'node:util';
 import { act } from './hands.ts';
 import type { MusicCmd } from './ambient.ts';
+import { snapFrontWindow, type SnapPosition } from './window.ts';
 
 const run = promisify(execFile);
 const osa = (script: string) => run('osascript', ['-e', script]);
@@ -18,7 +19,8 @@ export type MacCommand =
   | { cmd: 'music'; arg: MusicCmd }
   | { cmd: 'port' | 'kill_port'; port: number }
   | { cmd: 'todo_add' | 'todo_done' | 'todo_pin' | 'timer_cancel'; text: string }
-  | { cmd: 'timer_start'; label: string; ms: number };
+  | { cmd: 'timer_start'; label: string; ms: number }
+  | { cmd: 'snap'; pos: SnapPosition };
 
 const RULES: [RegExp, (m: RegExpExecArray) => MacCommand][] = [
   [/^lock (?:the |my )?(?:screen|mac|computer)$/, () => ({ cmd: 'lock' })],
@@ -53,6 +55,10 @@ const RULES: [RegExp, (m: RegExpExecArray) => MacCommand][] = [
   [/^(?:show|what'?s in)(?: my)? clipboard$/, () => ({ cmd: 'clip_show' })],
   [/^clear(?: my)? clipboard$/, () => ({ cmd: 'clip_clear' })],
   [/^(?:what|which|list|show)(?: dev)? servers(?: are running)?$/, () => ({ cmd: 'dev_list' })],
+  // Window Snapping (zero-LLM)
+  [/^(?:snap(?: window)? )?(left|right|top|bottom)(?: half)?$/, (m) => ({ cmd: 'snap', pos: m[1] as SnapPosition })],
+  [/^(?:maximize|full ?screen)(?: the)?(?: window)?$|^snap max$/, () => ({ cmd: 'snap', pos: 'max' })],
+  [/^center(?: the)?(?: window)?$|^snap center$/, () => ({ cmd: 'snap', pos: 'center' })],
 ];
 
 export function macCommand(text: string): MacCommand | undefined {
@@ -227,5 +233,7 @@ export async function runMac(c: MacCommand, deps: MacDeps): Promise<string> {
       const list = deps.dev?.list() ?? [];
       return list.length ? `Running: ${list.map((p) => `localhost:${p.port} (${p.name})`).join(', ')}.` : 'No local dev servers detected.';
     }
+    case 'snap':
+      return snapFrontWindow(c.pos);
   }
 }

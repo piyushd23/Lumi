@@ -7,6 +7,7 @@ import { TimerManager } from '../server/timers.ts';
 import { parseListeningPorts, parseWinListeningPorts } from '../server/devmon.ts';
 import { ClipboardMonitor } from '../server/clipboard.ts';
 import { macCommand, runMac } from '../server/mac.ts';
+import { snapBounds } from '../server/window.ts';
 
 describe('TodoStore', () => {
   const tmpFile = path.join(os.tmpdir(), `notchpulse-todos-${process.pid}.json`);
@@ -111,5 +112,15 @@ describe('Zero-LLM Mac commands for new features', () => {
 
     fs.rmSync(tmpFile, { force: true });
     timers.cancelAll();
+  });
+
+  it('computes window snap bounds and parses snap commands', () => {
+    const screen = { x: 0, y: 25, w: 1440, h: 875 };
+    expect(snapBounds('left', screen)).toEqual({ x: 0, y: 25, w: 720, h: 875 });
+    expect(snapBounds('right', screen)).toEqual({ x: 720, y: 25, w: 720, h: 875 });
+    expect(snapBounds('max', screen)).toEqual(screen);
+    expect(macCommand('snap left')).toEqual({ cmd: 'snap', pos: 'left' });
+    expect(macCommand('maximize window')).toEqual({ cmd: 'snap', pos: 'max' });
+    expect(macCommand('center window')).toEqual({ cmd: 'snap', pos: 'center' });
   });
 });

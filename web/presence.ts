@@ -34,6 +34,7 @@ const ICON = {
   timer: 'M8 2v2M5.5 2h5M8 5.5a4.5 4.5 0 1 0 4.5 4.5A4.5 4.5 0 0 0 8 5.5zM8 8v2.5l1.5 1',
   dev: 'M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5M9 3l-2 10',
   clipboard: 'M5.5 3h5a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM6.5 2h3',
+  download: 'M8 2.5v8M4.5 7.5L8 11l3.5-3.5M3 13.5h10',
 };
 const SVG = 'http://www.w3.org/2000/svg';
 function icon(d: string) {
@@ -316,13 +317,15 @@ export class Presence {
       : c.kind === 'todo' ? (c.note ?? 'To-Do')
       : c.kind === 'dev' ? (c.note ?? 'Running')
       : c.kind === 'clipboard' ? (c.note ?? 'Copied')
+      : c.kind === 'download' ? (c.note ?? 'Downloaded')
       : c.at ? held.length ? `${Math.max(0, left)}m · ${held.length} held` : `${Math.max(0, left)}m left` : `${held.length} while focusing`;
     const tip = c.kind === 'music' ? `${c.url} · click to ${c.playing ? 'pause' : 'play'}`
-      : c.kind === 'update' ? (c.note ?? 'A new version of NotchPulse')
+      : c.kind === 'update' ? (c.note ?? 'A new version of Lumi')
       : c.kind === 'meeting' ? (c.url ? 'Click to join' : 'No call link')
       : c.kind === 'dev' ? `${held[0] ?? ''}\nClick to open ${c.url}`
       : c.kind === 'todo' ? `${held.join('\n')}\nClick to complete top task`
       : c.kind === 'clipboard' ? `${held.join('\n')}\nClick to copy latest`
+      : c.kind === 'download' ? `Click to reveal ${c.title}`
       : held.join('\n');
     const tile = c.kind === 'update' && c.note   // the news first: "NotchPulse v0.1.0" above headline
       ? this.tile(c.kind, i, ICON.update, c.note, status, c.title, tip)
@@ -330,7 +333,7 @@ export class Presence {
         ? this.tile(c.playing ? 'music' : 'music paused', i, c.playing ? ICON.playing : ICON.paused, c.title, status, '', tip)
         : this.tile(c.kind, i, ICON[c.kind], c.kind === 'update' ? `${c.title} is out` : c.title, status, '', tip);
     tile.onclick = () => {
-      if ((c.kind === 'meeting' || c.kind === 'update' || c.kind === 'dev') && c.url) fetch('/focus', { method: 'POST', body: JSON.stringify({ url: c.url }) }).catch(() => {});
+      if ((c.kind === 'meeting' || c.kind === 'update' || c.kind === 'dev' || c.kind === 'download') && c.url) fetch('/focus', { method: 'POST', body: JSON.stringify({ url: c.url }) }).catch(() => {});
       if (c.kind === 'todo') {
         fetch('/todos', { method: 'POST', body: JSON.stringify({ action: 'toggle', id: c.title }) }).catch(() => {});
       }

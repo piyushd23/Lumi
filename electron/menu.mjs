@@ -38,7 +38,16 @@ export function menuItems(s, a, now = Date.now()) {
 
     { label: 'Lumi is listening', type: 'checkbox', checked: s.listening, accelerator: 'CommandOrControl+Shift+Space', click: a.listen },
     { label: 'Ask Lumi…', click: a.type },
+    { label: 'Command Palette…', accelerator: 'CommandOrControl+Alt+K', click: a.palette },
     { label: 'Hold fn anywhere to dictate', enabled: false },
+    { label: 'Window Snap', submenu: [
+      { label: 'Left Half', click: () => a.snap?.('left') },
+      { label: 'Right Half', click: () => a.snap?.('right') },
+      { label: 'Maximize', click: () => a.snap?.('max') },
+      { label: 'Center', click: () => a.snap?.('center') },
+      { label: 'Top Half', click: () => a.snap?.('top') },
+      { label: 'Bottom Half', click: () => a.snap?.('bottom') },
+    ] },
     { label: 'Quick actions', submenu: ASK.map((t) => ({ label: `"${t}"`, click: () => a.ask(t) })) },
     { type: 'separator' },
 
