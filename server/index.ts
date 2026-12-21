@@ -364,6 +364,7 @@ function handleStream(req: http.IncomingMessage, res: http.ServerResponse) {
 
 const server = http.createServer();
 const vite = await createVite({
+  cacheDir: path.join(os.tmpdir(), 'lumi-vite-cache'),
   server: { middlewareMode: true, hmr: { server } },
   appType: 'spa',
   logLevel: 'warn',
