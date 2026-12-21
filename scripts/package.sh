@@ -57,3 +57,4 @@ if [ "$1" = "--dmg" ] || [ "$2" = "--dmg" ]; then
   fi
   echo "DMG: dist/Lumi-$VERSION-arm64.dmg"
 fi
+rm -rf "dist/Lumi-darwin-arm64"

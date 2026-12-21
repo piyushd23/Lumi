@@ -19,7 +19,7 @@
     "icons:win": "node scripts/make-ico.mjs",
     "package": "sh scripts/package.sh",
     "package:mac": "sh scripts/package.sh --dmg",
-    "package:win": "node scripts/package-win.mjs --zip"
+    "package:win": "node scripts/package-win.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.3.0",

@@ -1,5 +1,6 @@
-// Builds dist/NotchPulse-win32-x64/NotchPulse.exe and optionally zips it for distribution.
-// Usage: node scripts/package-win.mjs [--zip]
+// Builds a single standalone Windows NSIS installer: dist/Lumi-<version>-win-x64.exe
+// Uses @electron/packager to stage the exact runtime (with vite & Kokoro voice), then
+// electron-builder --prepackaged to create a single .exe installer and removes unpacked folders.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,7 +16,10 @@ if (!fs.existsSync(kokoroModel)) {
   } catch { /* onnxruntime may exit non-zero after download */ }
 }
 
-const args = [
+const npx = process.platform === 'win32' ? 'npx.cmd' : 'npx';
+const unpacked = path.join(root, 'dist', 'Lumi-win32-x64');
+
+execFileSync(npx, [
   '--yes', '@electron/packager', '.', 'Lumi',
   '--platform=win32', '--arch=x64', '--out=dist', '--overwrite',
   '--icon=assets/icon/lumi.ico',
@@ -27,19 +31,29 @@ const args = [
   '--ignore=^/node_modules/(\\.vitest-cache|electron|@electron-internal|typescript|@typescript|vitest|@vitest|@types|onnxruntime-web)($|/)',
   '--ignore=^/node_modules/onnxruntime-node/bin/napi-v[0-9]+/(linux|darwin|win32/arm64)($|/)',
   '--ignore=^/node_modules/@huggingface/transformers/dist/(ort-wasm.*|transformers(\\.min)?\\.js|transformers\\.web.*)$',
-];
+], { stdio: 'inherit', shell: process.platform === 'win32' });
 
-const npx = process.platform === 'win32' ? 'npx.cmd' : 'npx';
-execFileSync(npx, args, { stdio: 'inherit', shell: process.platform === 'win32' });
+// Wrap into a single standalone Windows installer (.exe)
+const exeName = `Lumi-${pkg.version}-win-x64.exe`;
+execFileSync(npx, [
+  '--yes', 'electron-builder',
+  '--win', 'nsis', '--x64',
+  `--prepackaged=${unpacked}`,
+  '--config.appId=com.lumi.assistant',
+  '--config.productName=Lumi',
+  '--config.directories.output=dist',
+  '--config.win.icon=assets/icon/lumi.ico',
+  `--config.nsis.artifactName=${exeName}`,
+  '--config.nsis.oneClick=false',
+  '--config.nsis.allowToChangeInstallationDirectory=true',
+  '--config.nsis.createDesktopShortcut=true',
+  '--config.nsis.createStartMenuShortcut=true',
+], { stdio: 'inherit', shell: process.platform === 'win32' });
 
-if (process.argv.includes('--zip')) {
-  const outDir = path.join(root, 'dist', 'Lumi-win32-x64');
-  const zipPath = path.join(root, 'dist', `Lumi-${pkg.version}-win-x64.zip`);
-  fs.rmSync(zipPath, { force: true });
-  if (process.platform === 'win32') {
-    execFileSync('powershell', ['-NoProfile', '-Command', `Compress-Archive -Path '${outDir}\\*' -DestinationPath '${zipPath}' -Force`], { stdio: 'inherit' });
-  } else {
-    execFileSync('zip', ['-rq', zipPath, 'Lumi-win32-x64'], { cwd: path.join(root, 'dist'), stdio: 'inherit' });
-  }
-  console.log(`ZIP: ${zipPath}`);
-}
+// Clean up unpacked/intermediate files so dist/ contains only the final .dmg and .exe installers
+fs.rmSync(unpacked, { recursive: true, force: true });
+fs.rmSync(path.join(root, 'dist', 'builder-debug.yml'), { force: true });
+fs.rmSync(path.join(root, 'dist', 'builder-effective-config.yaml'), { force: true });
+fs.rmSync(path.join(root, 'dist', `${exeName}.blockmap`), { force: true });
+fs.rmSync(path.join(root, 'dist', `Lumi-${pkg.version}-win-x64.zip`), { force: true });
+console.log(`EXE: dist/${exeName}`);
