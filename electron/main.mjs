@@ -201,6 +201,7 @@ const ACTIONS = {
   sound: (mode) => { prefs.focusSound = mode; save(); applyPrefs(); },
   listen: () => talk(),
   type: () => talk('openChat'),
+  hub: () => talk('openHub'),
   palette: () => talk('openPalette'),
   snap: (pos) => post('snap', { pos }).catch(() => {}),
   ask: (text) => { talk('openChat'); post('chat', { text }).catch(() => {}); },
@@ -284,6 +285,7 @@ app.whenReady().then(() => {
   sendSettings();
   if (!globalShortcut.register('Alt+Shift+M', toggleMic)) console.warn('[lumi] ⌥⇧M is taken by another app');
   if (!globalShortcut.register('CommandOrControl+Alt+K', () => talk('openPalette'))) console.warn('[lumi] ⌥⌘K is taken by another app');
+  if (!globalShortcut.register('CommandOrControl+Alt+H', () => talk('openHub'))) console.warn('[lumi] ⌥⌘H is taken by another app');
   checkUpdate();
   setInterval(() => checkUpdate(false), 6 * 60 * 60 * 1000).unref();
   // Another app may own ⇧⌘Space already; macOS then refuses it without an error, so say so.

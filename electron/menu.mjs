@@ -38,6 +38,7 @@ export function menuItems(s, a, now = Date.now()) {
 
     { label: 'Lumi is listening', type: 'checkbox', checked: s.listening, accelerator: 'CommandOrControl+Shift+Space', click: a.listen },
     { label: 'Ask Lumi…', click: a.type },
+    { label: 'Open Control Hub…', accelerator: 'CommandOrControl+Alt+H', click: a.hub },
     { label: 'Command Palette…', accelerator: 'CommandOrControl+Alt+K', click: a.palette },
     { label: 'Hold fn anywhere to dictate', enabled: false },
     { label: 'Window Snap', submenu: [

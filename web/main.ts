@@ -200,7 +200,7 @@ function layout() {
   if (!attn?.confirm && keysOn) { holdKeys(false); onKey = undefined; voiceAnswer = undefined; }
   msgBox.hidden = !attn;
   workBox.hidden = !work || !!attn;
-  const tall = !!attn || !workBox.hidden || !chatBox.hidden || !paletteBox.hidden;
+  const tall = !!attn || !workBox.hidden || !chatBox.hidden || !paletteBox.hidden || !hubBox.hidden;
   // The status line (done, opened Safari...) always shows in the island; his hands' also shows by the cursor.
   // Between messages the right ear keeps what lasts: a meeting about to start, the focus timer, the song playing.
   // Holding fn to dictate comes first: it's what you're doing right now. The mic dot beside it moves with your voice.
@@ -696,11 +696,83 @@ paletteIn.addEventListener('keydown', (e) => {
   else if (e.key === 'Enter' && buttons[paletteSel]) { e.preventDefault(); buttons[paletteSel].click(); }
 });
 
+const hubBox = document.getElementById('hub')!;
+const hubTodoIn = hubBox.querySelector<HTMLInputElement>('.todo-row input')!;
+const hubTodoList = hubBox.querySelector<HTMLElement>('.todo-list')!;
+const hubMediaTitle = hubBox.querySelector<HTMLElement>('.media-info b')!;
+const hubMediaSub = hubBox.querySelector<HTMLElement>('.media-info small')!;
+
+function closeHub() {
+  hubBox.hidden = true;
+}
+
+async function refreshHub() {
+  try {
+    const [nowRes, todoRes] = await Promise.all([
+      fetch('/now').then((r) => r.json()) as Promise<{ track?: { name: string; artist: string; playing: boolean } | null }>,
+      fetch('/todos').then((r) => r.json()) as Promise<{ items?: { id: string; text: string; done: boolean }[] }>,
+    ]);
+    if (nowRes.track) {
+      hubMediaTitle.textContent = nowRes.track.name || 'Playing';
+      hubMediaSub.textContent = `${nowRes.track.playing ? 'Playing' : 'Paused'}${nowRes.track.artist ? ` · ${nowRes.track.artist}` : ''}`;
+    } else {
+      hubMediaTitle.textContent = 'Nothing playing';
+      hubMediaSub.textContent = 'Spotify · Apple Music · Browser';
+    }
+    const open = (todoRes.items ?? []).filter((t) => !t.done).slice(0, 4);
+    hubTodoList.replaceChildren(...open.map((t) => {
+      const row = document.createElement('div');
+      row.className = 'todo-item';
+      const box = document.createElement('i');
+      const span = document.createElement('span');
+      span.textContent = t.text;
+      row.append(box, span);
+      row.onclick = async () => {
+        await fetch('/todos', { method: 'POST', body: JSON.stringify({ action: 'toggle', id: t.id }) }).catch(() => {});
+        refreshHub();
+      };
+      return row;
+    }));
+  } catch {}
+}
+
+function openHub() {
+  chatBox.hidden = true;
+  closePalette();
+  hubBox.hidden = false;
+  refreshHub();
+}
+
+document.querySelector('#hint .hub-open')?.addEventListener('click', (e) => { e.stopPropagation(); desktop?.focus(); openHub(); });
+hubBox.addEventListener('click', (e) => {
+  const btn = (e.target as HTMLElement).closest('button');
+  if (!btn) return;
+  const { act, music, snap, cmd, sound } = btn.dataset;
+  if (act === 'close') closeHub();
+  else if (act === 'chat') { closeHub(); openChat(true); }
+  else if (act === 'palette') { closeHub(); openPalette(); }
+  else if (act === 'focus') { fetch('/pomodoro', { method: 'POST', body: JSON.stringify({ on: true }) }).catch(() => {}); closeHub(); }
+  else if (music) { fetch('/music', { method: 'POST', body: JSON.stringify({ cmd: music }) }).then(() => setTimeout(refreshHub, 350)).catch(() => {}); }
+  else if (snap) { fetch('/snap', { method: 'POST', body: JSON.stringify({ pos: snap }) }).catch(() => {}); }
+  else if (cmd) { fetch('/chat', { method: 'POST', body: JSON.stringify({ text: cmd }) }).catch(() => {}); }
+  else if (sound) { setFocusSound(sound as FocusSound); }
+});
+hubTodoIn.addEventListener('keydown', async (e) => {
+  if (e.key === 'Escape') { closeHub(); return; }
+  if (e.key === 'Enter' && hubTodoIn.value.trim()) {
+    const text = hubTodoIn.value.trim();
+    hubTodoIn.value = '';
+    await fetch('/todos', { method: 'POST', body: JSON.stringify({ action: 'add', text }) }).catch(() => {});
+    refreshHub();
+  }
+});
+
 const api = {
   root, bones, poser, say, play, hold, handle, presence, anim, time, prefs, shell, scene, camera, controls, face,
   focusSound: (mode: FocusSound) => setFocusSound(mode),
-  openPalette: () => { desktop?.focus(); openPalette(); },
-  openChat: () => { closePalette(); desktop?.focus(); openChat(true); }, talkByVoice, talkKey, setHandsFree, get handsFree() { return handsFree; },
+  openHub: () => { desktop?.focus(); openHub(); },
+  openPalette: () => { closeHub(); desktop?.focus(); openPalette(); },
+  openChat: () => { closeHub(); closePalette(); desktop?.focus(); openChat(true); }, talkByVoice, talkKey, setHandsFree, get handsFree() { return handsFree; },
   render: () => renderer.render(scene, camera),
   get forced() { return forced; },
   setListen: (on: boolean) => { listen = on; },

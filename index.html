@@ -214,6 +214,37 @@
               background: transparent; color: #fff; font: 12.5px/1.2 inherit; font-family: inherit; text-align: left; cursor: pointer; }
     #palette .item:hover, #palette .item.sel { background: rgba(255,255,255,.14); }
     #palette .item small { color: var(--label2); font-size: 11px; flex: none; }
+    /* Notchy-style Interactive Hub */
+    #hub { display: flex; flex-direction: column; gap: 10px; }
+    #hub[hidden] { display: none; }
+    #hub .hub-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    #hub .hub-title { font-size: 12px; font-weight: 600; color: var(--label2); letter-spacing: .01em; }
+    #hub .hub-pills { display: flex; gap: 5px; }
+    #hub .pill { height: 24px; padding: 0 9px; border: 0; border-radius: 12px; background: var(--fill); color: #fff; font: 600 11px/1 inherit; cursor: pointer; transition: background .15s, transform .15s var(--spring); }
+    #hub .pill:hover { background: rgba(255,255,255,.22); }
+    #hub .pill:active { transform: scale(.94); }
+    #hub .media-card { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 14px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.08); }
+    #hub .media-info { min-width: 0; flex: 1; }
+    #hub .media-info b { display: block; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #hub .media-info small { display: block; font-size: 11px; color: var(--label2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #hub .media-btns { display: flex; gap: 4px; flex: none; }
+    #hub .media-btns button { width: 26px; height: 26px; border: 0; border-radius: 50%; background: rgba(255,255,255,.12); color: #fff; font-size: 11px; cursor: pointer; display: grid; place-items: center; }
+    #hub .media-btns button:hover { background: rgba(255,255,255,.24); }
+    #hub .bento { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    #hub .bento button { height: 34px; border: 0; border-radius: 11px; background: rgba(255,255,255,.08); color: #fff; font: 600 11px/1.1 inherit; cursor: pointer; transition: background .15s, transform .15s var(--spring); }
+    #hub .bento button:hover { background: rgba(255,255,255,.18); transform: translateY(-1px); }
+    #hub .bento button:active { transform: scale(.95); }
+    #hub .todo-box { display: flex; flex-direction: column; gap: 4px; }
+    #hub .todo-row { display: flex; gap: 6px; }
+    #hub .todo-row input { flex: 1; height: 28px; padding: 0 10px; border: 0; border-radius: 14px; outline: none; background: var(--fill); color: #fff; font: 12px inherit; }
+    #hub .todo-row input::placeholder { color: var(--label2); }
+    #hub .todo-list { display: flex; flex-direction: column; gap: 3px; max-height: 76px; overflow-y: auto; }
+    #hub .todo-item { display: flex; align-items: center; gap: 7px; padding: 4px 8px; border-radius: 9px; background: rgba(255,255,255,.05); cursor: pointer; font-size: 12px; }
+    #hub .todo-item:hover { background: rgba(255,255,255,.12); }
+    #hub .todo-item i { width: 12px; height: 12px; border-radius: 4px; border: 1.5px solid #30d158; flex: none; }
+    #hub .todo-item span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #hint .hub-open { pointer-events: auto; cursor: pointer; padding: 2px 7px; border-radius: 8px; background: rgba(255,255,255,.12); color: #fff; font-weight: 600; border: 0; font-family: inherit; font-size: 11px; }
+    #hint .hub-open:hover { background: rgba(255,255,255,.22); }
     #debug { position: fixed; left: 6px; right: 6px; bottom: 6px; margin: 0; padding: 6px; max-height: 50%; overflow: hidden;
              background: rgba(0,0,0,.75); color: #cfe; border-radius: 6px; font-size: 10px; white-space: pre; pointer-events: none; }
     @media (prefers-reduced-motion: reduce) { #island, #island .face { transition-duration: .01s; } #chat.rec .mic { transition: none; } #work .busy i { animation: none; width: 100%; opacity: .5; } #tiles .tile { animation: none; } #island .live .tx.scroll > span { animation: none; } #tiles.leaving .tile { animation-duration: .01s !important; } }
@@ -243,6 +274,38 @@
         <input placeholder="Command Palette (snap, clipboard, tools…)" maxlength="200" />
         <div class="list"></div>
       </div>
+      <div id="hub" hidden>
+        <div class="hub-top">
+          <span class="hub-title">Lumi Control Hub</span>
+          <div class="hub-pills">
+            <button class="pill" data-act="chat">Ask AI</button>
+            <button class="pill" data-act="palette">Palette</button>
+            <button class="pill" data-act="close">×</button>
+          </div>
+        </div>
+        <div class="media-card">
+          <div class="media-info"><b>Nothing playing</b><small>Spotify · Apple Music · Browser</small></div>
+          <div class="media-btns">
+            <button data-music="previous" title="Previous">◀◀</button>
+            <button data-music="playpause" title="Play/Pause">▶❚❚</button>
+            <button data-music="next" title="Next">▶▶</button>
+          </div>
+        </div>
+        <div class="bento">
+          <button data-snap="left">◧ Left</button>
+          <button data-snap="right">◨ Right</button>
+          <button data-snap="max">⬜ Max</button>
+          <button data-act="focus">⏱ Focus</button>
+          <button data-cmd="toggle dark mode">☾ Theme</button>
+          <button data-cmd="copy text on screen">⎙ OCR</button>
+          <button data-sound="brown">〰 Brown</button>
+          <button data-sound="rain">☂ Rain</button>
+        </div>
+        <div class="todo-box">
+          <div class="todo-row"><input placeholder="Add a quick to-do and press Enter…" maxlength="140" /></div>
+          <div class="todo-list"></div>
+        </div>
+      </div>
     </div>
   </div>
   <div id="hint">
@@ -254,6 +317,8 @@
     <span>Hold <kbd>fn</kbd> to dictate</span>
     <span class="sep"></span>
     <span><kbd>⌥</kbd><kbd>⌘</kbd><kbd>K</kbd> Palette</span>
+    <span class="sep"></span>
+    <button class="hub-open">Hub</button>
   </div>
   <pre id="rig" hidden></pre>
   <pre id="debug" hidden>debug: waiting for the first second…</pre>
