@@ -39,12 +39,19 @@ export function fillBubble(el: HTMLElement, text: string, color: string, state?:
   const badge = document.createElement('span');
   badge.className = 'badge';
   badge.style.setProperty('--dot', color);
-  const svg = document.createElementNS(SVG, 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  const path = document.createElementNS(SVG, 'path');
-  path.setAttribute('d', iconFor(text, state, icon));
-  svg.append(path);
-  badge.append(svg);
+  if (icon === 'note') {
+    const eq = document.createElement('span');
+    eq.className = 'eq';
+    for (let i = 0; i < 4; i++) eq.append(document.createElement('i'));
+    badge.append(eq);
+  } else {
+    const svg = document.createElementNS(SVG, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    const path = document.createElementNS(SVG, 'path');
+    path.setAttribute('d', iconFor(text, state, icon));
+    svg.append(path);
+    badge.append(svg);
+  }
   const tx = document.createElement('span');
   tx.className = 'tx';
   tx.append(Object.assign(document.createElement('span'), { textContent: text }));

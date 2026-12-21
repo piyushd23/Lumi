@@ -10,21 +10,26 @@
            padding: 8px; background: rgba(0,0,0,.7); color: #cfe; border-radius: 6px; white-space: pre; }
     /* The island: Bob lives in a Dynamic Island-style capsule at the top of the screen, hugging the notch.
        Apple's dark palette: pure black body, white label text, secondary label at 60%, system tints. */
-    :root { --bar: 32px; --notch: 0px; --w: 120px; --h: 32px; --spring: cubic-bezier(.32,.72,0,1);
-            --label2: rgba(235,235,245,.6); --fill: rgba(118,118,128,.24); --tint: #0a84ff;
+    :root { --bar: 32px; --notch: 0px; --w: 120px; --h: 32px; --spring: cubic-bezier(.22, 1.26, .36, 1);
+            --label2: rgba(235,235,245,.62); --fill: rgba(118,118,128,.26); --tint: #0a84ff;
             font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
     #island { position: fixed; top: 0; left: 50%; transform: translateX(-50%); width: var(--w); height: var(--h);
-              background: #000; color: #fff; overflow: hidden; border-radius: 0 0 calc(var(--bar) / 2 + 4px) calc(var(--bar) / 2 + 4px);
-              transition: width .5s var(--spring), height .5s var(--spring), border-radius .5s var(--spring), box-shadow .4s; }
-    #island.floating { top: 6px; border-radius: calc(var(--bar) / 2); }
-    #island.tall { border-radius: 0 0 28px 28px; box-shadow: 0 0 0 1px rgba(255,255,255,.09); }   /* a hairline, not a blur: blurred black turns into a grey wash in a transparent window */
+              background: #050507; color: #fff; overflow: hidden; border-radius: 0 0 calc(var(--bar) / 2 + 6px) calc(var(--bar) / 2 + 6px);
+              box-shadow: 0 2px 12px rgba(0,0,0,.45), inset 0 -1px 0 rgba(255,255,255,.06);
+              transition: width .46s var(--spring), height .46s var(--spring), border-radius .46s var(--spring), box-shadow .35s ease, transform .2s var(--spring); }
+    #island:hover { box-shadow: 0 6px 22px rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.14); }
+    #island:active { transform: translateX(-50%) scale(.985); }
+    #island.floating { top: 6px; border-radius: calc(var(--bar) / 2); box-shadow: 0 8px 28px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.12); }
+    #island.tall { border-radius: 0 0 30px 30px; box-shadow: 0 14px 40px rgba(0,0,0,.65), 0 0 0 1px rgba(255,255,255,.12); }
     #island.floating.tall { border-radius: 28px; }
-    #island[data-state=working] { --tint: #64d2ff; } #island[data-state=listening] { --tint: #ff9f0a; }
-    #island[data-state=done] { --tint: #30d158; } #island[data-state=needs_attention] { --tint: #ffd60a; }
-    #island[data-state=failed] { --tint: #ff453a; }
+    #island[data-state=working] { --tint: #64d2ff; box-shadow: 0 4px 18px rgba(100,210,255,.16), 0 0 0 1px rgba(100,210,255,.22); }
+    #island[data-state=listening] { --tint: #ff9f0a; box-shadow: 0 4px 18px rgba(255,159,10,.18), 0 0 0 1px rgba(255,159,10,.26); }
+    #island[data-state=done] { --tint: #30d158; box-shadow: 0 4px 18px rgba(48,209,88,.18), 0 0 0 1px rgba(48,209,88,.26); }
+    #island[data-state=needs_attention] { --tint: #ffd60a; }
+    #island[data-state=failed] { --tint: #ff453a; box-shadow: 0 4px 18px rgba(255,69,58,.2), 0 0 0 1px rgba(255,69,58,.28); }
     #island[data-state=sleep], #island[data-state=idle] { --tint: #8e8e93; }
-    #island.attn { box-shadow: 0 0 0 1.5px rgba(255,214,10,.55); }
-    #island.drop { box-shadow: 0 0 0 2px #64d2ff; }
+    #island.attn { box-shadow: 0 0 0 1.5px rgba(255,214,10,.6), 0 12px 34px rgba(255,214,10,.15); }
+    #island.drop { box-shadow: 0 0 0 2px #64d2ff, 0 10px 30px rgba(100,210,255,.25); }
     /* Him: his head, rendered live, in a circle that grows from the left ear into the expanded card. */
     #island .face { position: absolute; left: 7px; top: 4px; width: calc(var(--bar) - 8px); height: calc(var(--bar) - 8px);
               border-radius: 50%; overflow: hidden; background: radial-gradient(circle at 50% 35%, #3a3a3c, #1c1c1e 70%);
@@ -60,6 +65,14 @@
     #msg .checks div.ok::before { border-color: #30d158; background: #30d158; box-shadow: inset 0 0 0 2px #000; }
     .badge { flex: none; display: grid; place-items: center; width: 16px; height: 16px; }
     .badge svg { width: 16px; height: 16px; fill: none; stroke: var(--tint); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+    /* Dynamic Island animated music equalizer bars */
+    .badge .eq { display: flex; align-items: flex-end; gap: 1.5px; height: 11px; }
+    .badge .eq i { width: 2px; border-radius: 1px; background: linear-gradient(180deg, #ff375f, #bf5af2); animation: eq .9s ease-in-out infinite alternate; }
+    .badge .eq i:nth-child(1) { height: 4px; animation-delay: 0s; }
+    .badge .eq i:nth-child(2) { height: 10px; animation-delay: .18s; }
+    .badge .eq i:nth-child(3) { height: 6px; animation-delay: .36s; }
+    .badge .eq i:nth-child(4) { height: 8px; animation-delay: .12s; }
+    @keyframes eq { from { transform: scaleY(.35); } to { transform: scaleY(1); } }
     /* One dot per Claude Code session (presence.ts), at the end of the right ear while he's idle. */
     @keyframes breathe { 50% { opacity: .55; } }
     @keyframes waiting { 50% { transform: scale(1.4); box-shadow: 0 0 0 3px rgba(255,214,10,.5); } }
@@ -124,8 +137,9 @@
               object-fit: cover; border-radius: 22px; background: #000; pointer-events: none; }
     #tiles .tile { width: 104px; box-sizing: border-box; padding: 10px 12px 11px; border: 0; border-radius: 18px; cursor: pointer;
               display: flex; flex-direction: column; justify-content: flex-start; gap: 4px; align-self: flex-start; text-align: left; font-family: inherit;
-              color: #fff; background: #000; box-shadow: 0 0 0 1px rgba(255,255,255,.09);
-              animation: pop .42s var(--spring) backwards; animation-delay: calc(var(--i) * 40ms); position: relative; }
+              color: #fff; background: rgba(12,12,15,.96); box-shadow: 0 6px 20px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.12), 0 0 0 1px rgba(255,255,255,.08);
+              animation: pop .42s var(--spring) backwards; animation-delay: calc(var(--i) * 40ms); position: relative;
+              transition: transform .22s var(--spring), background .2s, box-shadow .2s; }
     /* Dismiss: a round button on the tile's top-left corner, half outside it, like a macOS notification's. */
     #tiles .tile .x { position: absolute; top: -6px; left: -6px; width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center;
               justify-content: center; background: #2c2c2e; box-shadow: 0 0 0 1px rgba(255,255,255,.12), 0 1px 4px rgba(0,0,0,.5);
@@ -137,7 +151,8 @@
     @keyframes pop { from { opacity: 0; transform: translateY(-10px) scale(.92); } }
     /* Hiding: the pop played backwards, same timing and stagger. !important beats the inline animation: none. */
     #tiles.leaving .tile { animation: pop .42s var(--spring) calc(var(--i) * 40ms) reverse both !important; pointer-events: none; }
-    #tiles .tile:hover { background: #1c1c1e; }
+    #tiles .tile:hover { background: #1c1c21; transform: translateY(-2px) scale(1.02); box-shadow: 0 10px 24px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.18), 0 0 0 1px rgba(255,255,255,.14); }
+    #tiles .tile:active { transform: scale(.96); }
     #tiles .tile .head { display: flex; align-items: center; gap: 5px; min-width: 0; }
     #tiles .tile .head b, #tiles .tile .head em { flex: 1; min-width: 0; }
     #tiles .tile i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
@@ -237,6 +252,8 @@
     <span class="stop"><i></i>Listening · <kbd>⇧</kbd><kbd>⌘</kbd><kbd>Space</kbd> to stop</span>
     <span class="sep"></span>
     <span>Hold <kbd>fn</kbd> to dictate</span>
+    <span class="sep"></span>
+    <span><kbd>⌥</kbd><kbd>⌘</kbd><kbd>K</kbd> Palette</span>
   </div>
   <pre id="rig" hidden></pre>
   <pre id="debug" hidden>debug: waiting for the first second…</pre>
