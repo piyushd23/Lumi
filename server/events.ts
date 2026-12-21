@@ -25,16 +25,16 @@ export interface BuddyEvent {
   dictate?: 'start' | 'stop' | 'cancel';   // hold-Fn dictation: the page records while it's held
 }
 
-/** A non-session tile. at: the meeting's start, or when focus ends (ms since 1970). */
+/** A non-session tile. at: the meeting's start, or when focus/timer ends (ms since 1970). */
 export interface Card {
-  id: string; kind: 'meeting' | 'focus' | 'update' | 'music'; title: string;
-  at?: number; url?: string; held?: string[];   // url: the call link (update: the DMG; music: the player app); held: what focus kept quiet
-  note?: string;                                // update: the release's headline; music: the artist
+  id: string; kind: 'meeting' | 'focus' | 'update' | 'music' | 'todo' | 'timer' | 'dev' | 'clipboard'; title: string;
+  at?: number; url?: string; held?: string[];   // url: the call link (update: the DMG; music: the player app; dev: localhost URL); held: sub-items
+  note?: string;                                // update: the release's headline; music: the artist; todo/dev/clipboard: summary
   playing?: boolean;                            // music: false while paused
 }
 
-/** Bob's own release downloads (the DMG or its release page), the only links an update tile may open. */
-export const RELEASE_URL = /^https:\/\/github\.com\/Souravdey777\/notchling\/releases\/(download\/v[\d.]+\/[\w.-]+\.dmg|tag\/v[\d.]+)$/;
+/** Release downloads (the DMG/ZIP or its release page), the only links an update tile may open. */
+export const RELEASE_URL = /^https:\/\/github\.com\/(?:Souravdey777\/notchling|[\w.-]+\/(?:notchpulse|milo(?:-assistant)?|lumi(?:-assistant)?))\/releases\/(download\/v[\d.]+\/[\w.-]+\.(?:dmg|zip|exe|msi)|tag\/v[\d.]+)$/;
 
 /** The tray's update news (POST /update) -> the update tile, or null if anything in it looks wrong. */
 export function updateCard(body: unknown): Card | null {
@@ -42,7 +42,7 @@ export function updateCard(body: unknown): Card | null {
   if (typeof version !== 'string' || !/^\d{1,4}(\.\d{1,4}){2}$/.test(version)) return null;
   if (typeof url !== 'string' || !RELEASE_URL.test(url)) return null;
   const note = typeof headline === 'string' ? redact(headline.replace(/\s+/g, ' ').trim()).slice(0, 90) : '';
-  return { id: 'update', kind: 'update', title: `Bob v${version}`, url, note: note || undefined };
+  return { id: 'update', kind: 'update', title: `Lumi v${version}`, url, note: note || undefined };
 }
 
 export interface HookPayload {

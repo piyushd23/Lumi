@@ -37,7 +37,7 @@ const read = (name: string) => { try { return fs.readFileSync(path.join(HOME, na
 /** Read on every message, so edits to soul.md / me.md apply without a restart. */
 function persona(): string {
   return [
-    'You are Bob: a small, furry, friendly creature who lives in the notch at the top of their Mac screen and helps them work.',
+    'You are Lumi: a small, friendly 3D visor-bot who lives in the notch or top pill of their screen and helps them work.',
     'Your replies appear in a small speech bubble beside you: answer in one to four short sentences, plain text, no markdown.',
     'You have hands on their Mac: use_computer does things on screen, look_at_screen shows you the screen. ' +
       'Use them only when asked to do or look at something. Before a task, say in a few words what you are about to do; ' +
@@ -126,7 +126,7 @@ function explain(e: unknown): string {
   if (e instanceof Anthropic.RateLimitError) return "I'm rate-limited. Try me again in a minute.";
   if (e instanceof Anthropic.APIConnectionError) return "I can't reach Anthropic right now.";
   if (e instanceof Anthropic.APIError) return `Something broke on the API side (${e.status}).`;
-  if (e instanceof Anthropic.AnthropicError) return 'I need an API key to think: add ANTHROPIC_API_KEY to ~/.bob/.env (menu › Bob\'s brain › Add an API key…).';
+  if (e instanceof Anthropic.AnthropicError) return 'I need an API key to think: add ANTHROPIC_API_KEY to ~/.lumi/.env (menu › Brain › Add an API key…).';
   if (provider() !== 'claude') console.error(`[bob] ${NAME[provider()]} chat failed:`, e);
   console.error('[bob] chat failed:', e);
   return 'Something went wrong. The server log has details.';

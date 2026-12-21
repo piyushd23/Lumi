@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Bob</title>
+  <title>Lumi</title>
   <style>
     html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; font-size: 12px; }
     #rig { position: fixed; top: 8px; left: 8px; max-height: calc(100% - 16px); overflow: auto; margin: 0;
@@ -24,6 +24,7 @@
     #island[data-state=failed] { --tint: #ff453a; }
     #island[data-state=sleep], #island[data-state=idle] { --tint: #8e8e93; }
     #island.attn { box-shadow: 0 0 0 1.5px rgba(255,214,10,.55); }
+    #island.drop { box-shadow: 0 0 0 2px #64d2ff; }
     /* Him: his head, rendered live, in a circle that grows from the left ear into the expanded card. */
     #island .face { position: absolute; left: 7px; top: 4px; width: calc(var(--bar) - 8px); height: calc(var(--bar) - 8px);
               border-radius: 50%; overflow: hidden; background: radial-gradient(circle at 50% 35%, #3a3a3c, #1c1c1e 70%);
@@ -158,6 +159,10 @@
     #tiles .tile.update small { color: #30d158; } #tiles .tile.update svg { stroke: #30d158; }
     #tiles .tile.task svg { stroke: #0a84ff; }
     #tiles .tile.focus svg { stroke: #bf5af2; }
+    #tiles .tile.todo svg { stroke: #30d158; }
+    #tiles .tile.timer svg { stroke: #64d2ff; }
+    #tiles .tile.dev svg { stroke: #5e5ce6; }
+    #tiles .tile.clipboard svg { stroke: #ff9f0a; }
     #tiles .tile.music svg { stroke: #ff375f; fill: #ff375f; } #tiles .tile.music small { color: #ff375f; }
     #tiles .tile.music.paused svg { stroke: #8e8e93; fill: none; } #tiles .tile.music.paused small { color: #8e8e93; }
     #chat .heard { color: var(--label2); font-size: 12px; margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

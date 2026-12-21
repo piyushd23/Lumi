@@ -30,6 +30,10 @@ const ICON = {
   update: 'M8 2v8.5M4.5 7L8 10.5 11.5 7M3 13.5h10',
   playing: 'M5 2.5l8 5.5-8 5.5z',
   paused: 'M5.5 3v10M10.5 3v10',
+  todo: 'M3 4.5l1.5 1.5L7.5 3M9.5 4.5h3.5M3 10.5l1.5 1.5L7.5 9M9.5 10.5h3.5',
+  timer: 'M8 2v2M5.5 2h5M8 5.5a4.5 4.5 0 1 0 4.5 4.5A4.5 4.5 0 0 0 8 5.5zM8 8v2.5l1.5 1',
+  dev: 'M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5M9 3l-2 10',
+  clipboard: 'M5.5 3h5a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM6.5 2h3',
 };
 const SVG = 'http://www.w3.org/2000/svg';
 function icon(d: string) {
@@ -152,15 +156,17 @@ export class Presence {
     this.render();
   }
 
-  /** What stays in the right ear between messages: a meeting about to start, the focus timer, the song playing. */
+  /** What stays in the right ear between messages: a meeting, focus/named timer, music, or pinned to-do. */
   status(): { text: string; meta?: string; icon: 'clock' | 'timer' | 'note'; tint: string } | undefined {
     const ms = clock() * 1000, mins = (at = ms) => Math.max(0, Math.round((at - ms) / 60_000));
     const c = (kind: Card['kind']) => [...this.cards.values()].find((x) => x.kind === kind);
-    const focus = c('focus'), music = c('music');
+    const focus = c('focus'), timer = c('timer'), music = c('music'), todo = c('todo');
     const meeting = [...this.cards.values()].filter((x) => x.kind === 'meeting' && x.at && ms < x.at + 10 * 60_000).sort((a, b) => a.at! - b.at!)[0];
     if (meeting?.at) return { text: meeting.title, meta: mins(meeting.at) ? `in ${mins(meeting.at)}m` : 'now', icon: 'clock', tint: '#ff9f0a' };
     if (focus?.at) return { text: focus.title, meta: `${mins(focus.at)}m left`, icon: 'timer', tint: '#bf5af2' };
+    if (timer?.at && timer.at > ms) return { text: timer.title, meta: `${Math.max(1, mins(timer.at))}m`, icon: 'timer', tint: '#64d2ff' };
     if (music?.playing) return { text: music.note ? `${music.title} — ${music.note}` : music.title, icon: 'note', tint: '#ff375f' };
+    if (todo) return { text: todo.title, meta: todo.note?.startsWith('+') ? todo.note : undefined, icon: 'clock', tint: '#30d158' };
   }
 
   /** True while some session is waiting for you (the bubble stays up until then). */
@@ -195,7 +201,8 @@ export class Presence {
     // Needs you → a meeting about to start → failed → PR ready → working → coming up → done; newest first within each.
     const rank = ([id, s]: [string, Session]) => id === this.waiting ? 0 : s.badge && s.badge.kind !== 'pr' ? 1 : s.badge?.kind === 'pr' ? 2
       : s.state === 'done' || s.state === 'idle' || s.state === 'failed' ? 5 : 3;
-    const cardRank = (c: Card) => c.kind === 'meeting' ? ((c.at ?? 0) - ms < 2 * MIN ? 0.5 : 4) : c.kind === 'update' ? 4.5 : c.kind === 'music' ? 5.5 : 6;
+    const cardRank = (c: Card) => c.kind === 'meeting' ? ((c.at ?? 0) - ms < 2 * MIN ? 0.5 : 4)
+      : c.kind === 'timer' ? 3.5 : c.kind === 'todo' ? 4.2 : c.kind === 'update' ? 4.5 : c.kind === 'music' ? 5.5 : c.kind === 'dev' ? 5.7 : 6.2;
     type Tile = { rank: number; make: (i: number) => HTMLButtonElement };
     const tiles: Tile[] = [
       ...live.map((e) => ({ rank: rank(e), make: (i: number) => this.sessionTile(e[0], e[1], now, i) })),
@@ -305,15 +312,31 @@ export class Presence {
     const status = c.kind === 'update' ? 'Download'
       : c.kind === 'music' ? `${c.playing ? 'Playing' : 'Paused'}${c.note ? ` · ${c.note}` : ''}`
       : c.kind === 'meeting' ? (left > 0 ? `In ${left} min` : 'Now')
+      : c.kind === 'timer' ? (left > 0 ? `${left}m left` : 'Soon')
+      : c.kind === 'todo' ? (c.note ?? 'To-Do')
+      : c.kind === 'dev' ? (c.note ?? 'Running')
+      : c.kind === 'clipboard' ? (c.note ?? 'Copied')
       : c.at ? held.length ? `${Math.max(0, left)}m · ${held.length} held` : `${Math.max(0, left)}m left` : `${held.length} while focusing`;
-    const tip = c.kind === 'music' ? `${c.url} · click to ${c.playing ? 'pause' : 'play'}` : c.kind === 'update' ? (c.note ?? 'A new version of Bob') : c.kind === 'meeting' ? (c.url ? 'Click to join' : 'No call link') : held.join('\n');
-    const tile = c.kind === 'update' && c.note   // the news first: "Bob v0.0.3" above "Watches Codex and Cursor too"
+    const tip = c.kind === 'music' ? `${c.url} · click to ${c.playing ? 'pause' : 'play'}`
+      : c.kind === 'update' ? (c.note ?? 'A new version of NotchPulse')
+      : c.kind === 'meeting' ? (c.url ? 'Click to join' : 'No call link')
+      : c.kind === 'dev' ? `${held[0] ?? ''}\nClick to open ${c.url}`
+      : c.kind === 'todo' ? `${held.join('\n')}\nClick to complete top task`
+      : c.kind === 'clipboard' ? `${held.join('\n')}\nClick to copy latest`
+      : held.join('\n');
+    const tile = c.kind === 'update' && c.note   // the news first: "NotchPulse v0.1.0" above headline
       ? this.tile(c.kind, i, ICON.update, c.note, status, c.title, tip)
       : c.kind === 'music'   // the icon is the state: ▶ while playing, ❚❚ while paused
         ? this.tile(c.playing ? 'music' : 'music paused', i, c.playing ? ICON.playing : ICON.paused, c.title, status, '', tip)
         : this.tile(c.kind, i, ICON[c.kind], c.kind === 'update' ? `${c.title} is out` : c.title, status, '', tip);
     tile.onclick = () => {
-      if ((c.kind === 'meeting' || c.kind === 'update') && c.url) fetch('/focus', { method: 'POST', body: JSON.stringify({ url: c.url }) }).catch(() => {});
+      if ((c.kind === 'meeting' || c.kind === 'update' || c.kind === 'dev') && c.url) fetch('/focus', { method: 'POST', body: JSON.stringify({ url: c.url }) }).catch(() => {});
+      if (c.kind === 'todo') {
+        fetch('/todos', { method: 'POST', body: JSON.stringify({ action: 'toggle', id: c.title }) }).catch(() => {});
+      }
+      if (c.kind === 'clipboard' && c.note) {
+        navigator.clipboard?.writeText(c.note).catch(() => {});
+      }
       if (c.kind === 'music') {   // flip now, then show what the player really did (a failed pause flips back)
         const cmd = c.playing ? 'pause' : 'play', was = c.playing;
         c.playing = !c.playing;

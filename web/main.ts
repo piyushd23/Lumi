@@ -9,8 +9,9 @@ import { Face, PRESETS } from './face';
 import type { BuddyEvent, State } from '../server/events';
 import { Presence } from './presence';
 import { fillBubble, scrollIfLong } from './bubble';
-import { chime } from './sound';
+import { chime, setFocusSound, type FocusSound } from './sound';
 import { Speaker, record } from './voice';
+import { createLumiCharacter, type LumiFaceCtrl } from './lumiModel';
 
 const params = new URLSearchParams(location.search);
 if (params.has('lab')) document.body.classList.add('lab'); // before the stage sizes the canvas
@@ -19,7 +20,10 @@ config.model = params.get('model') ?? config.model; // ?model=path/to.glb for A/
 // "anims" in config.json: "mascot" for a round plush body (web/mascot.ts), else a person's moves.
 const ANIMS = config.anims === 'mascot' ? MASCOT_ANIMS : PERSON;
 const { renderer, scene, camera, controls } = createStage(document.querySelector('canvas')!);
-const { root } = await loadCharacter('/' + config.model);
+let lumiFace: LumiFaceCtrl | undefined;
+const { root } = params.has('model')
+  ? await loadCharacter('/' + config.model)
+  : (() => { const m = createLumiCharacter(); lumiFace = m.faceCtrl; return { root: m.root }; })();
 scene.add(root);
 
 const bones = new BoneMap(root);
@@ -397,7 +401,7 @@ async function talkByVoice() {
     conversing = false;
     rest('listening');
   } catch {
-    chatReply.textContent = "I can't hear you: allow the microphone for Bob the Notchling (tray › Microphone access…).";
+    chatReply.textContent = "I can't hear you: allow the microphone for Lumi (tray › Permissions › Microphone).";
     conversing = false;
     rest('listening');
   } finally {
@@ -426,7 +430,7 @@ function dictate(what: 'start' | 'stop' | 'cancel') {
     micDot.hidden = false;
     rec.done.then(async (wav) => {
       if (wav && !rec.cancelled) await fetch('/dictate', { method: 'POST', body: wav }).catch(() => {});
-    }, () => fetch('/say', { method: 'POST', body: JSON.stringify({ text: 'Allow the microphone for Bob the Notchling to dictate', ms: 4000 }) }).catch(() => {}))
+    }, () => fetch('/say', { method: 'POST', body: JSON.stringify({ text: 'Allow the microphone for Lumi to dictate', ms: 4000 }) }).catch(() => {}))
       .finally(() => {
         if (dictation === rec) dictation = undefined;
         dictatedAt = performance.now();
@@ -450,7 +454,7 @@ async function listenLoop() {
     const began = performance.now();
     let wav: Blob | null;
     try { wav = await rec.done; }
-    catch { chatReply.textContent = "I can't hear you: allow the microphone for Bob the Notchling (tray › Microphone access…)."; openChat(); return setHandsFree(false); }
+    catch { chatReply.textContent = "I can't hear you: allow the microphone for Lumi (tray › Permissions › Microphone)."; openChat(); return setHandsFree(false); }
     finally { micDot.style.setProperty('--level', '0'); }
     if (!handsFree || rec.cancelled) break;
     if (!wav) continue;                                   // quiet for a while: just listen again
@@ -593,8 +597,8 @@ async function cameraCheck() {
 }
 new EventSource('/stream').onmessage = (m) => { if (listen) handle(JSON.parse(m.data)); };
 // Desktop shell (electron/main.mjs) sets window.bobShell from the tray and calls shell().
-type ShellPrefs = { muted: boolean; speak: boolean; sessions: boolean };
-const prefs: ShellPrefs = { muted: true, speak: config.speak === true, sessions: true };
+type ShellPrefs = { muted: boolean; speak: boolean; sessions: boolean; batterySaver?: boolean };
+const prefs: ShellPrefs = { muted: true, speak: config.speak === true, sessions: true, batterySaver: false };
 function shell() {
   const next = (window as unknown as { bobShell?: ShellPrefs }).bobShell;
   if (!next) return;
@@ -604,8 +608,20 @@ function shell() {
   if (prefs.speak) fetch('/speak', { method: 'POST', body: JSON.stringify({ text: 'Hi.' }) }).catch(() => {});
 }
 
+// File Drop Zone: drag any file/image onto the island for quick OCR or path copy.
+island.addEventListener('dragover', (e) => { e.preventDefault(); island.classList.add('drop'); });
+island.addEventListener('dragleave', () => { island.classList.remove('drop'); });
+island.addEventListener('drop', (e) => {
+  e.preventDefault();
+  island.classList.remove('drop');
+  const file = e.dataTransfer?.files?.[0] as (File & { path?: string }) | undefined;
+  if (file?.path) fetch('/drop', { method: 'POST', body: JSON.stringify({ path: file.path }) }).catch(() => {});
+});
+
 const api = {
-  root, bones, poser, say, play, hold, handle, presence, anim, time, prefs, shell, scene, camera, controls, face, openChat: () => { desktop?.focus(); openChat(true); }, talkByVoice, talkKey, setHandsFree, get handsFree() { return handsFree; },
+  root, bones, poser, say, play, hold, handle, presence, anim, time, prefs, shell, scene, camera, controls, face,
+  focusSound: (mode: FocusSound) => setFocusSound(mode),
+  openChat: () => { desktop?.focus(); openChat(true); }, talkByVoice, talkKey, setHandsFree, get handsFree() { return handsFree; },
   render: () => renderer.render(scene, camera),
   get forced() { return forced; },
   setListen: (on: boolean) => { listen = on; },
@@ -619,9 +635,10 @@ shell();
 let lastFrame = 0, frames = 0, fpsSince = 0;
 renderer.setAnimationLoop(() => {
   const real = clock.getElapsedTime();
-  // 60 fps cap (ProMotion screens would give 120); calm idle needs only 30. Hidden windows get no frames.
+  // 60 fps cap (ProMotion screens would give 120); calm idle needs only 30 (or 12 in battery saver mode).
   const calm = (anim.current === 'idle' || anim.current === 'sleep') && anim.fade(time.now) === 1;
-  if (real - lastFrame < 1 / (calm ? 30 : 60) - 0.002) return;
+  const targetFps = prefs.batterySaver ? (calm ? 12 : 30) : (calm ? 30 : 60);
+  if (real - lastFrame < 1 / targetFps - 0.002) return;
   if (!time.paused) time.now += Math.min(real - lastFrame, 0.5) * time.speed; // cap: no jump after being hidden
   lastFrame = real;
   const now = time.now, ctx = { reduced: reducedOverride ?? reduced.matches };
@@ -646,7 +663,9 @@ renderer.setAnimationLoop(() => {
     const mix = w < 1 ? blendFace(faceOf(prev, tp), faceOf(current, t), w) : faceOf(current, t);
     // Talking: the jaw follows two out-of-step waves, close enough to speech rhythm at this size.
     const talk = speaker.speaking ? 0.1 + (ctx.reduced ? 0.15 : 0.35 * Math.abs(Math.sin(now * 11) * Math.sin(now * 3.7))) : 0;
-    face.set({ ...mix, jawDrop: Math.max(mix.jawDrop ?? 0, talk), blink: Math.max(mix.blink ?? 0, blink(now)) });
+    const b = blink(now);
+    face.set({ ...mix, jawDrop: Math.max(mix.jawDrop ?? 0, talk), blink: Math.max(mix.blink ?? 0, b) });
+    lumiFace?.update({ blink: b, talk, state: anim.current, now });
     const pulse = ctx.reduced ? 0.5 : 0.5 + 0.5 * Math.sin(now * 6);
     (ring.material as THREE.MeshBasicMaterial).opacity = (current === 'needs_attention' ? w : prev === 'needs_attention' ? 1 - w : 0) * (0.35 + 0.5 * pulse);
     ring.scale.setScalar(1 + (ctx.reduced ? 0 : 0.08 * pulse));

@@ -11,6 +11,10 @@ import { stayAwake, Work } from './awake.ts';
 import { watchAgents } from './agents.ts';
 import { chat, describeNow, isBusy, type Activity } from './brain.ts';
 import { macCommand, runMac } from './mac.ts';
+import { TodoStore } from './todos.ts';
+import { ClipboardMonitor } from './clipboard.ts';
+import { DevMonitor } from './devmon.ts';
+import { TimerManager } from './timers.ts';
 import { act, answer, ask, HandsError, holdCursor, instant, openSetup, runTask, sayAtCursor, stop, taskApp, watchFn } from './hands.ts';
 import { tidy } from './dictate.ts';
 import { cloneReady, speakClone, startCloneVoice, transcribe, VoiceError } from './voice.ts';
@@ -69,8 +73,15 @@ function handleChat(req: http.IncomingMessage, res: http.ServerResponse) {
     // "lock the screen", "kill port 3000", "next song": done here, no model.
     const mac = macCommand(text);
     if (mac) {
-      runMac(mac, { ask: (q) => ask(q, broadcast, new AbortController().signal), music: ambient.music })
-        .catch(() => "That didn't work. macOS may need to allow Bob first.")
+      runMac(mac, {
+        ask: (q) => ask(q, broadcast, new AbortController().signal),
+        music: ambient.music,
+        todos,
+        timers,
+        clipboard,
+        dev: devMon,
+      })
+        .catch(() => "That didn't work. macOS may need to allow NotchPulse first.")
         .then((t) => { broadcast({ session: 'bob', reply: { text: t } }); broadcast({ session: 'bob', reply: { done: true } }); });
       return;
     }
@@ -217,9 +228,10 @@ function handleFocus(req: http.IncomingMessage, res: http.ServerResponse) {
     res.writeHead(200, { 'Content-Type': 'application/json' }).end('{}');
     let session: unknown, thread: unknown, url: unknown, app: unknown;
     try { ({ session, thread, url, app } = JSON.parse(body)); } catch { /* no session: fall back to the last app */ }
-    // A PR tile: open the pull request itself (only GitHub PR links, as the hooks found them).
-    if (typeof url === 'string' && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/.test(url) && process.platform === 'darwin') {
-      spawn('open', [url], { stdio: 'ignore' }).on('error', () => {});
+    // A PR tile or local dev server tile: open in browser (macOS & Windows).
+    if (typeof url === 'string' && (/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/.test(url) || /^http:\/\/localhost:\d{1,5}\/?$/.test(url))) {
+      if (process.platform === 'darwin') spawn('open', [url], { stdio: 'ignore' }).on('error', () => {});
+      else if (process.platform === 'win32') spawn('cmd', ['/c', 'start', '""', url], { stdio: 'ignore' }).on('error', () => {});
       return;
     }
     // The update tile: Bob's own new DMG, straight to Downloads.
@@ -305,10 +317,13 @@ function refreshPerms() {
 }
 const handleNow = (res: http.ServerResponse) => { refreshPerms(); sendJson(res, { ...ambient.now(), perms }); };
 
-/** POST /settings (tray): {awake, meetings, music, water, bed, health}, any subset. */
+/** POST /settings (tray): {awake, meetings, music, water, bed, health, todos, dev, clipboard, batterySaver}, any subset. */
 async function handleSettings(req: http.IncomingMessage, res: http.ServerResponse) {
   const p = await readJson(req);
   if (typeof p.awake === 'boolean') { awakeOn = p.awake; stayAwake(awakeOn && work.busy()); }
+  if (typeof p.dev === 'boolean') devMon.setEnabled(p.dev);
+  if (typeof p.clipboard === 'boolean') clipboard.setEnabled(p.clipboard);
+  if (typeof p.todos === 'boolean') { if (!p.todos) broadcast({ uncard: 'todo' }); else todos.emit(); }
   ambient.configure(p);
   sendJson(res, {});
 }
@@ -336,6 +351,13 @@ function handleStream(req: http.IncomingMessage, res: http.ServerResponse) {
   if (updateTile) res.write(`data: ${JSON.stringify({ card: updateTile })}\n\n`);
   const song = ambient.song();
   if (song) res.write(`data: ${JSON.stringify({ card: song })}\n\n`);   // and with the song that's on
+  const todoCard = todos.card();
+  if (todoCard) res.write(`data: ${JSON.stringify({ card: todoCard })}\n\n`);
+  const devCard = devMon.card();
+  if (devCard) res.write(`data: ${JSON.stringify({ card: devCard })}\n\n`);
+  const clipCard = clipboard.card();
+  if (clipCard) res.write(`data: ${JSON.stringify({ card: clipCard })}\n\n`);
+  for (const tc of timers.cards()) res.write(`data: ${JSON.stringify({ card: tc })}\n\n`);
   clients.add(res);
   req.on('close', () => clients.delete(res));
 }
@@ -399,6 +421,42 @@ server.on('request', (req, res) => {
     return;
   }
   if (req.method === 'POST' && path === '/setup') { openSetup().catch(() => {}); return res.writeHead(204).end(); }
+  if (req.method === 'GET' && path === '/todos') return sendJson(res, { items: todos.list(true) });
+  if (req.method === 'POST' && path === '/todos') {
+    readJson(req).then((b) => {
+      if (b.action === 'add' && typeof b.text === 'string' && b.text.trim()) return sendJson(res, { item: todos.add(b.text, !!b.pinned) });
+      if (b.action === 'toggle' && typeof b.id === 'string') return sendJson(res, { item: todos.toggle(b.id) });
+      if (b.action === 'pin' && typeof b.id === 'string') return sendJson(res, { item: todos.pin(b.id) });
+      if (b.action === 'remove' && typeof b.id === 'string') return sendJson(res, { ok: todos.remove(b.id) });
+      if (b.action === 'clearDone') return sendJson(res, { removed: todos.clearDone() });
+      res.writeHead(400).end();
+    });
+    return;
+  }
+  if (req.method === 'GET' && path === '/clipboard') return sendJson(res, { items: clipboard.list() });
+  if (req.method === 'POST' && path === '/clipboard/clear') { clipboard.clear(); return sendJson(res, {}); }
+  if (req.method === 'POST' && path === '/drop') {
+    readJson(req, 4096).then(async (b) => {
+      const filePath = typeof b.path === 'string' ? b.path : '';
+      if (!filePath || !fs.existsSync(filePath)) return res.writeHead(400).end();
+      if (/\.(png|jpe?g|webp|gif|heic|tiff)$/i.test(filePath)) {
+        try {
+          const { text, codes } = await act<{ text: string; codes: string[] }>('read', { file: filePath });
+          const out = codes.length ? codes[0] : text.trim();
+          if (out) {
+            spawn('pbcopy', [], { stdio: ['pipe', 'ignore', 'ignore'] }).stdin.end(out);
+            broadcast({ session: 'ambient', state: 'done', bubble: codes.length ? 'QR copied' : 'OCR text copied', icon: 'bolt' });
+            return sendJson(res, { ok: true, kind: codes.length ? 'qr' : 'ocr', preview: out.slice(0, 120) });
+          }
+        } catch { /* fallback to path copy */ }
+      }
+      const clipCmd = process.platform === 'win32' ? 'clip' : 'pbcopy';
+      spawn(clipCmd, [], { stdio: ['pipe', 'ignore', 'ignore'] }).stdin.end(filePath);
+      broadcast({ session: 'ambient', state: 'done', bubble: `copied ${filePath.split(/[\\/]/).pop() ?? filePath}`, icon: 'bolt' });
+      sendJson(res, { ok: true, kind: 'path', preview: filePath });
+    });
+    return;
+  }
   if (req.method === 'POST' && path === '/chat') return handleChat(req, res);
   if (req.method === 'POST' && path === '/listen') return handleListen(req, res);
   if (req.method === 'POST' && path === '/dictate') return handleDictate(req, res);
@@ -425,11 +483,22 @@ server.on('error', async (e: NodeJS.ErrnoException) => {
   await vite.close();
   openApp();
 });
+const todos = new TodoStore(broadcast);
+const clipboard = new ClipboardMonitor(broadcast);
+const devMon = new DevMonitor(broadcast);
+const timers = new TimerManager(broadcast);
+
 let ambient: ReturnType<typeof startAmbient> = { focus: () => {}, mood: () => 'idle', configure: () => {}, now: () => ({ track: null, focus: false, focusEnds: 0 }), music: async () => null, song: () => null };
 server.listen(PORT, HOST, () => {
-  ambient = startAmbient(broadcast);   // only once we own the port: a second server would double every reminder
+  let tickCount = 0;
+  ambient = startAmbient(broadcast, (away, batterySaver) => {
+    tickCount++;
+    clipboard.poll(away);
+    // Poll dev servers every 2nd tick (~30s), or every 4th tick (~60s) in battery saver mode
+    if (tickCount % (batterySaver ? 4 : 2) === 0) devMon.poll(away);
+  });   // only once we own the port: a second server would double every reminder
   startCloneVoice();                   // same: one copy of the voice model in memory
   watchAgents(broadcast);              // Codex, Cursor, OpenCode, Copilot: no hooks, so a process scan
-  console.log(`[bob] http://${HOST}:${PORT}`);
+  console.log(`[lumi] http://${HOST}:${PORT}`);
   if (APP) openApp();
 });

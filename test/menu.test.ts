@@ -16,14 +16,14 @@ const find = (items: Item[], label: string): Item | undefined => {
 
 describe('menu', () => {
   it('shows the update and the song only when there is one', () => {
-    expect(find(menuItems(base, a), 'Update')).toBeUndefined();
-    expect(find(menuItems({ ...base, update: { version: '0.0.4', headline: 'x' } }, a), 'Update to v0.0.4')?.sublabel).toBe('x');
+    expect(find(menuItems(base, a), 'Install update')).toBeUndefined();
+    expect(find(menuItems({ ...base, update: { version: '0.0.4', headline: 'x' } }, a), 'Install update v0.0.4')?.sublabel).toBe('x');
     expect(find(menuItems({ ...base, track: { name: 'Song', artist: 'Band', playing: false } }, a), 'Song · Band')?.submenu?.[0].label).toBe('Play');
   });
   it('merges every agent into one tick and names the brain', () => {
     const items = menuItems(base, a);
     expect(find(items, 'AI coding sessions')?.checked).toBe(true);
-    expect(find(items, "Bob's brain: Gemini")).toBeDefined();
+    expect(find(items, 'Brain: Gemini')).toBeDefined();
     expect(find(items, 'Sound effects')?.checked).toBe(false);   // muted
   });
   it("disables mic mute when this mic's level can't be set", () => {

@@ -36,7 +36,7 @@ const CARDS: Record<string, () => Card> = {
   held: () => ({ id: 'lab-focus', kind: 'focus', title: 'Held back', held: ['water break', '♪ Midnight City — M83'] }),
   playing: () => ({ id: 'music', kind: 'music', title: 'Midnight City', note: 'M83', playing: true, url: 'Spotify' }),
   paused: () => ({ id: 'music', kind: 'music', title: 'Midnight City', note: 'M83', playing: false, url: 'Spotify' }),
-  update: () => ({ id: 'lab-update', kind: 'update', title: 'Bob v9.9.9', url: 'https://github.com/Souravdey777/notchling/releases/tag/v9.9.9', note: 'A test update' }),
+  update: () => ({ id: 'lab-update', kind: 'update', title: 'Lumi v9.9.9', url: 'https://github.com/Souravdey777/notchling/releases/tag/v9.9.9', note: 'A test update' }),
 };
 
 const CSS = `
@@ -207,7 +207,7 @@ export function lab(m: Bob) {
 
   feature('Claude Code sessions', [
     ['Works on a task', 'reads, edits, runs tests, finishes: a tile shows what it is doing', () => hooks(TASK)],
-    ['Asks for your OK', 'a permission request: Bob waves and the island asks', () => hooks([[0, 'typing'], [600, 'needs_attention']])],
+    ['Asks for your OK', 'a permission request: Lumi waves and the island asks', () => hooks([[0, 'typing'], [600, 'needs_attention']])],
     ['Waits for your answer', 'a question from Claude Code', () => hooks([[0, { hook_event_name: 'Notification' }]])],
     ['Tests fail', 'the tile turns into “Tests failed”', () => hooks(TESTS_FAIL)],
     ['Build fails', 'the tile turns into “Build failed”', () => hooks(BUILD_FAIL)],
@@ -227,7 +227,7 @@ export function lab(m: Bob) {
     ['Cursor finishes', 'its process went quiet', once(send({ session: 'agent:Cursor:/lab/web', state: 'done', title: 'Cursor', project: 'web' }))],
   ]);
 
-  feature('Bob on your Mac', [
+  feature('Lumi on your Mac', [
     ['Does a task', 'opens an app and works through the steps', () => {
       const task = 'find Jev in Contacts';
       const w = (step: number, doing: string) => send({ session: 'hands', state: 'working', work: { task, step, doing } });
@@ -240,7 +240,7 @@ export function lab(m: Bob) {
     ['Answers instantly', 'a quick command, no model', once(send({ session: 'hands', state: 'done', ended: true, bubble: 'Wi-Fi is on', icon: 'bolt' }))],
   ]);
 
-  feature('Talk to Bob', [
+  feature('Talk to Lumi', [
     ['Open the chat', 'the box to type to him', () => m.openChat()],
     ['He answers', 'a reply streams in', () => {
       const words = 'Your next meeting is the design review at 3. Want me to start a focus block until then?'.split(' ');
@@ -275,15 +275,15 @@ export function lab(m: Bob) {
     ['Disk almost full', 'under 10 GB left', once(amb({ bubble: 'disk almost full · 7 GB left' }))],
   ]);
 
-  feature('Bob himself', [
+  feature('Lumi himself', [
     ['An update is out', 'a tile that downloads it', once(tile('update'))],
-    ['Dance!', 'tray › Make Bob dance', () => hooks([[0, 'dance']])],
+    ['Dance!', 'tray › Make Lumi dance', () => hooks([[0, 'dance']])],
   ]);
 
   // Rarely needed: everything else, folded away.
   const more = panel.appendChild(el('details', { className: 'card' }, el('summary', { textContent: 'More' })));
   const sub = (title: string, ...kids: Node[]) => more.append(el('h2', { textContent: title }), ...kids);
-  sub("Bob's moves", moves(MOVES));
+  sub("Lumi's moves", moves(MOVES));
   more.append(check('Loop the chosen move', false, (on) => {
     loop = on;
     if (!on) { m.hold(null); for (const b of moveButtons.values()) b.classList.remove('on'); }

@@ -20,10 +20,21 @@ const stateFile = path.join(app.getPath('userData'), 'window.json');
 // demo: the tray's old Demo mode tick, dropped so it isn't saved back forever.
 const load = () => { try { const { demo: _, ...saved } = JSON.parse(fs.readFileSync(stateFile, 'utf8')); return saved; } catch { return {}; } };
 // The ticks the server needs (Show under the notch, Nudges and alerts, Keep Mac awake): all on by default.
-const SERVER_PREFS = ['meetings', 'music', 'water', 'bed', 'health', 'awake'];
-const prefs = { muted: true, speak: false, sessions: true, provider: 'claude', ...Object.fromEntries(SERVER_PREFS.map((k) => [k, true])), ...load() };
+const SERVER_PREFS = ['meetings', 'music', 'water', 'bed', 'health', 'awake', 'todos', 'dev', 'clipboard', 'batterySaver'];
+const prefs = {
+  muted: true, speak: false, sessions: true, focusSound: 'off', provider: 'claude',
+  ...Object.fromEntries(SERVER_PREFS.map((k) => [k, k !== 'batterySaver'])),
+  ...load(),
+};
 const save = () => fs.writeFileSync(stateFile, JSON.stringify(prefs));
-const BOB_HOME = process.env.BOB_HOME ?? path.join(os.homedir(), '.bob');
+const defaultHome = fs.existsSync(path.join(os.homedir(), '.lumi'))
+  ? path.join(os.homedir(), '.lumi')
+  : fs.existsSync(path.join(os.homedir(), '.milo'))
+    ? path.join(os.homedir(), '.milo')
+    : fs.existsSync(path.join(os.homedir(), '.bob'))
+      ? path.join(os.homedir(), '.bob')
+      : path.join(os.homedir(), '.lumi');
+const BOB_HOME = process.env.LUMI_HOME ?? process.env.MILO_HOME ?? process.env.BOB_HOME ?? defaultHome;
 const post = (route, body) => fetch(`${URL}${route}`, { method: 'POST', body: JSON.stringify(body) });
 
 function place() {
@@ -43,7 +54,7 @@ function createWindow() {
     webPreferences: { preload: path.join(import.meta.dirname, 'preload.cjs') },
   });
   win.setAlwaysOnTop(true, 'screen-saver');   // above the menu bar, like the notch it sits in
-  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  if (process.platform === 'darwin') win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   place();
   screen.on('display-metrics-changed', place);
   screen.on('display-added', place);
@@ -60,7 +71,7 @@ function applyPrefs() {
   win.setIgnoreMouseEvents(true, { forward: true });   // the page turns it off while the pointer is on the island
   // The page loads the model asynchronously; bob.shell() runs once it's ready.
   win.webContents.executeJavaScript(
-    `(window.bobShell = ${JSON.stringify({ muted: prefs.muted, speak: prefs.speak, sessions: prefs.sessions })}, window.bob?.shell?.())`,
+    `(window.bobShell = ${JSON.stringify({ muted: prefs.muted, speak: prefs.speak, sessions: prefs.sessions, batterySaver: !!prefs.batterySaver })}, window.bob?.shell?.(), window.bob?.focusSound?.(${JSON.stringify(prefs.focusSound ?? 'off')}))`,
   ).catch(() => {});
 }
 /** The server's half of the ticks (it may still be starting, so retry a few times). */
@@ -89,7 +100,11 @@ function talk(how = 'talkKey') {
 // ⌥⇧M: mutes the Mac's microphone for every app (input volume 0), and gives the old level back after.
 const osa = (script) => new Promise((resolve) => execFile('osascript', ['-e', script], (err, out) => resolve(err ? '' : out.trim())));
 /** The mic's input level, 0 to 100; NaN when this mic has none macOS can set (AirPods, many USB mics). */
-const inputVolume = async () => { const out = await osa('input volume of (get volume settings)'); return /^\d+$/.test(out) ? Number(out) : NaN; };
+const inputVolume = async () => {
+  if (process.platform !== 'darwin') return NaN;
+  const out = await osa('input volume of (get volume settings)');
+  return /^\d+$/.test(out) ? Number(out) : NaN;
+};
 async function toggleMic() {
   const now = await inputVolume();
   if (Number.isNaN(now)) return void post('notice', { bubble: "can't mute this mic" }).catch(() => {});
@@ -105,14 +120,26 @@ function permissions(server = {}) {
 }
 const PANES = { microphone: 'Privacy_Microphone', accessibility: 'Privacy_Accessibility', screen: 'Privacy_ScreenCapture', camera: 'Privacy_Camera' };
 async function allow(kind) {
+  if (process.platform === 'win32') {
+    const winPanes = { microphone: 'ms-settings:privacy-microphone', camera: 'ms-settings:privacy-webcam' };
+    if (winPanes[kind]) shell.openExternal(winPanes[kind]);
+    return;
+  }
   // Never asked: macOS's own prompt. Asked and refused: only System Settings can change it.
   if ((kind === 'microphone' || kind === 'camera') && systemPreferences.getMediaAccessStatus(kind) === 'not-determined') return void systemPreferences.askForMediaAccess(kind);
   shell.openExternal(`x-apple.systempreferences:com.apple.preference.security?${PANES[kind]}`);
 }
 
-// Updates: no auto-install without a Developer ID. Bob tells you himself (a bubble once per version and an
-// update tile until you install it), with the release's headline, and the tile downloads the DMG directly.
-const RELEASES = 'https://api.github.com/repos/Souravdey777/notchling/releases/latest';
+// Auto-updates: checks GitHub Releases (configured in package.json repository or config.json updateRepo),
+// notifies in the notch, and downloads + opens the DMG/ZIP to ~/.notchpulse/updates/.
+const getRepo = () => {
+  try {
+    const cfg = JSON.parse(fs.readFileSync(path.join(app.getAppPath(), 'config.json'), 'utf8'));
+    if (cfg.updateRepo) return cfg.updateRepo;
+  } catch {}
+  return 'Souravdey777/notchling';
+};
+const RELEASES = () => `https://api.github.com/repos/${getRepo()}/releases/latest`;
 let update = null;   // { version, url, dmg, headline } when GitHub has a newer release
 const newer = (a, b) => {   // is version a newer than b? ("v0.1.0" vs "0.0.1")
   const n = (v) => String(v).replace(/^v/, '').split('.').map((x) => parseInt(x) || 0);
@@ -120,19 +147,43 @@ const newer = (a, b) => {   // is version a newer than b? ("v0.1.0" vs "0.0.1")
   for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0);
   return false;
 };
-/** The release notes' first real line, as plain text: "Bob can now watch Codex and Cursor". */
+/** The release notes' first real line, as plain text. */
 const headline = (body = '') => (body.split('\n').map((l) => l.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^[\s#>*-]+|[*_`]/g, '').trim())
   .find((l) => l && !/^(what'?s (new|changed)|changes|changelog|release notes)\b:?$/i.test(l)) ?? '').split(/(?<=[.!?])\s/)[0].slice(0, 90);
-async function checkUpdate() {
+async function checkUpdate(manual = false) {
   try {
-    const r = await (await fetch(RELEASES, { headers: { Accept: 'application/vnd.github+json' } })).json();
+    const r = await (await fetch(RELEASES(), { headers: { Accept: 'application/vnd.github+json' } })).json();
     if (r.tag_name && newer(r.tag_name, app.getVersion())) {
-      const dmg = r.assets?.find((a) => a.name.endsWith('.dmg') && a.name.includes(process.arch))?.browser_download_url
-        ?? r.assets?.find((a) => a.name.endsWith('.dmg'))?.browser_download_url;
+      const exts = process.platform === 'win32' ? ['.exe', '.msi', '.zip'] : ['.dmg', '.zip'];
+      const matchAsset = (a) => exts.some((e) => a.name.toLowerCase().endsWith(e));
+      const dmg = r.assets?.find((a) => matchAsset(a) && a.name.includes(process.arch))?.browser_download_url
+        ?? r.assets?.find((a) => matchAsset(a) && (process.platform === 'win32' ? /win/i.test(a.name) : true))?.browser_download_url
+        ?? r.assets?.find(matchAsset)?.browser_download_url;
       update = { version: r.tag_name.replace(/^v/, ''), url: r.html_url, dmg: dmg ?? r.html_url, headline: headline(r.body) };
       tellUpdate();
+    } else if (manual) {
+      post('notice', { bubble: `Up to date (v${app.getVersion()})` }).catch(() => {});
     }
-  } catch {}   // offline: try again tomorrow
+  } catch {
+    if (manual) post('notice', { bubble: 'Update check failed' }).catch(() => {});
+  }
+}
+async function downloadAndInstallUpdate() {
+  if (!update?.dmg) return;
+  if (!/\.(dmg|zip|exe|msi)$/i.test(update.dmg)) return void shell.openExternal(update.dmg);
+  try {
+    post('notice', { bubble: `Downloading v${update.version}…` }).catch(() => {});
+    const res = await fetch(update.dmg);
+    if (!res.ok) throw new Error('download failed');
+    const dir = path.join(BOB_HOME, 'updates');
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, path.basename(new URL(update.dmg).pathname));
+    fs.writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+    post('notice', { bubble: `Opening v${update.version}…` }).catch(() => {});
+    shell.openPath(file);
+  } catch {
+    shell.openExternal(update.dmg);
+  }
 }
 /** Hand the news to the server: the tile always, the bubble only the first time a page actually heard it. */
 async function tellUpdate(tries = 20) {
@@ -145,7 +196,9 @@ async function tellUpdate(tries = 20) {
 }
 
 const ACTIONS = {
-  update: () => shell.openExternal(update.dmg),
+  update: downloadAndInstallUpdate,
+  checkUpdate: () => checkUpdate(true),
+  sound: (mode) => { prefs.focusSound = mode; save(); applyPrefs(); },
   listen: () => talk(),
   type: () => talk('openChat'),
   ask: (text) => { talk('openChat'); post('chat', { text }).catch(() => {}); },
@@ -205,24 +258,31 @@ if (app.isPackaged) {
   const log = fs.openSync(path.join(home, 'app.log'), 'a');
   server = spawn(process.execPath, [path.join(app.getAppPath(), 'server/index.ts')], {
     cwd: app.getAppPath(), stdio: ['ignore', log, log],
-    // Opened from Finder, PATH is bare: add Homebrew's, for whisper-cli.
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', PATH: `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH ?? '/usr/bin:/bin'}` },
+    // Opened from Finder on macOS, PATH is bare: add Homebrew's, for whisper-cli.
+    env: {
+      ...process.env,
+      ELECTRON_RUN_AS_NODE: '1',
+      ...(process.platform === 'darwin' ? { PATH: `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH ?? '/usr/bin:/bin'}` } : {}),
+    },
   });
 }
 app.on('will-quit', () => server?.kill());
 
 app.whenReady().then(() => {
   app.dock?.hide(); // lives in the island, not the Dock
-  tray = new Tray(nativeImage.createFromPath(path.join(import.meta.dirname, 'trayTemplate.png')));
-  tray.setToolTip('Bob');
+  const trayImg = process.platform === 'win32'
+    ? nativeImage.createFromPath(path.join(app.getAppPath(), 'assets/icon/lumi.png')).resize({ width: 16, height: 16 })
+    : nativeImage.createFromPath(path.join(import.meta.dirname, 'trayTemplate.png'));
+  tray = new Tray(trayImg);
+  tray.setToolTip('Lumi');
   tray.on('click', trayMenu);
   tray.on('right-click', trayMenu);
   createWindow();
   sendProvider();
   sendSettings();
-  if (!globalShortcut.register('Alt+Shift+M', toggleMic)) console.warn('[bob] ⌥⇧M is taken by another app');
+  if (!globalShortcut.register('Alt+Shift+M', toggleMic)) console.warn('[notchpulse] ⌥⇧M is taken by another app');
   checkUpdate();
-  setInterval(checkUpdate, 24 * 60 * 60 * 1000).unref();
+  setInterval(() => checkUpdate(false), 6 * 60 * 60 * 1000).unref();
   // Another app may own ⇧⌘Space already; macOS then refuses it without an error, so say so.
   if (!globalShortcut.register(TALK, () => talk())) console.warn(`[bob] ${TALK} is taken by another app; use the tray's Talk to me or click the island`);
   else console.log(`[bob] talk shortcut: ${TALK}`);

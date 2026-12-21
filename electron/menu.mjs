@@ -2,11 +2,17 @@
 // and a test can read it without Electron. Grouped as: update, talk, quick controls, what he shows and how,
 // extras, hide/quit. Rows that only matter sometimes (the update, the song) only appear then.
 
-export const ASK = ['Lock the screen', 'Turn on dark mode', "What's on port 3000?", 'Copy the text on screen', 'Read the QR code on screen', 'Empty the trash'];
+export const ASK = ['Lock the screen', 'Turn on dark mode', "What's on port 3000?", 'List my todos', 'What servers are running?', 'Copy the text on screen', 'Read the QR code on screen', 'Empty the trash'];
 export const BRAINS = [
-  ['claude', 'Claude', 'ANTHROPIC_API_KEY in ~/.bob/.env'],
-  ['gemini', 'Gemini', 'GEMINI_API_KEY in ~/.bob/.env'],
-  ['local', 'This Mac (private)', 'Ollama or LM Studio running'],
+  ['claude', 'Claude', 'ANTHROPIC_API_KEY in ~/.lumi/.env'],
+  ['gemini', 'Gemini', 'GEMINI_API_KEY in ~/.lumi/.env'],
+  ['local', 'This device (private)', 'Ollama or LM Studio running'],
+];
+export const FOCUS_SOUNDS = [
+  ['off', 'Off'],
+  ['brown', 'Brown noise'],
+  ['rain', 'Soft rain'],
+  ['lofi', 'Lo-Fi pad'],
 ];
 const mins = (ms) => Math.max(1, Math.round(ms / 60_000));
 
@@ -28,12 +34,12 @@ export function menuItems(s, a, now = Date.now()) {
   });
   const brain = BRAINS.find(([id]) => id === p.provider) ?? BRAINS[0];
   return [
-    ...(s.update ? [{ label: `Update to v${s.update.version}`, sublabel: s.update.headline || 'Click to download', click: a.update }, { type: 'separator' }] : []),
+    ...(s.update ? [{ label: `Install update v${s.update.version}`, sublabel: s.update.headline || 'Click to download & install', click: a.update }, { type: 'separator' }] : []),
 
-    { label: 'Bob is listening', type: 'checkbox', checked: s.listening, accelerator: 'CommandOrControl+Shift+Space', click: a.listen },
-    { label: 'Type to Bob', click: a.type },
+    { label: 'Lumi is listening', type: 'checkbox', checked: s.listening, accelerator: 'CommandOrControl+Shift+Space', click: a.listen },
+    { label: 'Ask Lumi…', click: a.type },
     { label: 'Hold fn anywhere to dictate', enabled: false },
-    { label: 'What can Bob do?', submenu: ASK.map((t) => ({ label: `"${t}"`, click: () => a.ask(t) })) },
+    { label: 'Quick actions', submenu: ASK.map((t) => ({ label: `"${t}"`, click: () => a.ask(t) })) },
     { type: 'separator' },
 
     ...(s.track ? [{ label: `${s.track.name} · ${s.track.artist}`, submenu: [
@@ -53,15 +59,20 @@ export function menuItems(s, a, now = Date.now()) {
     { label: 'Show under the notch', submenu: [
       tick('AI coding sessions', 'sessions', 'Claude Code, Codex, Cursor, OpenCode, Copilot'),
       tick('Meetings', 'meetings', 'With a camera check before calls'),
-      tick("What's playing", 'music'),
+      tick("What's playing", 'music', 'Spotify, Apple Music & browser tabs'),
+      tick('To-Dos & pinned tasks', 'todos'),
+      tick('Local dev servers', 'dev', 'Active localhost ports'),
+      tick('Clipboard history', 'clipboard', 'Last 10 copied items in memory'),
     ] },
+    { label: 'Focus sounds', submenu: FOCUS_SOUNDS.map(([id, label]) => ({ label, type: 'radio', checked: (p.focusSound ?? 'off') === id, click: () => a.sound?.(id) })) },
+    tick('Battery saver mode', 'batterySaver', 'Reduces 3D frame rate & polling frequency'),
     { label: 'Nudges and alerts', submenu: [
       tick('Battery, memory and disk warnings', 'health'),
       tick('Drink water', 'water'),
       tick('Go to bed', 'bed', 'After midnight'),
       { label: 'Sound effects', type: 'checkbox', checked: !p.muted, click: () => a.toggle('muted') },
     ] },
-    { label: `Bob's brain: ${brain[1]}`, submenu: [
+    { label: `Brain: ${brain[1]}`, submenu: [
       ...BRAINS.map(([id, label, sublabel]) => ({ label, sublabel, type: 'radio', checked: p.provider === id, click: () => a.brain(id) })),
       { type: 'separator' },
       { label: 'Add an API key…', click: a.keys },
@@ -75,17 +86,16 @@ export function menuItems(s, a, now = Date.now()) {
     ] },
     { type: 'separator' },
 
-    { label: 'Make Bob dance', click: a.dance },
+    { label: 'Make Lumi dance', click: a.dance },
     { label: 'Help and more', submenu: [
-      { label: 'Website', click: () => a.open('https://notchling.souravdey.space') },
-      { label: 'GitHub', click: () => a.open('https://github.com/Souravdey777/notchling') },
-      { label: 'Report a problem', click: a.report },
+      { label: 'Check for updates…', click: a.checkUpdate ?? a.update },
       { type: 'separator' },
+      { label: 'Report a problem', click: a.report },
       { label: 'Show the log', click: a.log },
       { label: 'Open the test lab', click: a.lab },
     ] },
     { type: 'separator' },
-    { label: s.visible ? 'Hide Bob' : 'Show Bob', sublabel: s.visible ? 'The menu bar icon brings him back' : undefined, click: a.hide },
-    { label: `Quit Bob (v${s.version})`, role: 'quit' },
+    { label: s.visible ? 'Hide Lumi' : 'Show Lumi', sublabel: s.visible ? 'The menu bar icon brings Lumi back' : undefined, click: a.hide },
+    { label: `Quit Lumi (v${s.version})`, role: 'quit' },
   ];
 }

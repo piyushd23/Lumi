@@ -9,11 +9,11 @@ M=node_modules/@huggingface/transformers/.cache/onnx-community/Kokoro-82M-v1.0-O
 [ -f "$M" ] || node -e "import('./server/kokoro.ts').then(async (k) => { k.startKokoro(); while (!k.kokoroReady()) await new Promise((r) => setTimeout(r, 500)); process.exit(0) })" || true   # onnxruntime may crash on exit
 [ -f "$M" ] || { echo "couldn't fetch Bob's voice model"; exit 1; }
 mkdir -p native/.build && swiftc -O native/hands.swift -o native/.build/bob-hands   # ship the helper built
-npx --yes @electron/packager . "Bob the Notchling" --platform=darwin --arch=arm64 --out=dist --overwrite \
-  --icon=assets/icon/bob.icns --app-bundle-id=com.notchling.bob --app-category-type=public.app-category.productivity \
+npx --yes @electron/packager . "Lumi" --platform=darwin --arch=arm64 --out=dist --overwrite \
+  --icon=assets/icon/lumi.icns --app-bundle-id=com.lumi.assistant --app-category-type=public.app-category.productivity \
   --extend-info=scripts/Info.extra.plist --no-prune --no-asar \
   --ignore='^/(dist|test|docs|site|videos|\.git|\.claude|rig-work)($|/)' --ignore='\.(log|map)$' \
-  --ignore='^/(README\.md|tsconfig\.json|package-lock\.json|\.gitignore|assets/(concept|icon)|scripts/(readme-shots|site-video|package\.sh|icons\.swift|Info\.extra\.plist))($|/)' \
+  --ignore='^/(README\.md|tsconfig\.json|package-lock\.json|\.gitignore|assets/concept|scripts/(readme-shots|site-video|package\.sh|icons\.swift|Info\.extra\.plist))($|/)' \
   --ignore='^/node_modules/(\.vitest-cache|electron|@electron-internal|typescript|@typescript|vitest|@vitest|@types|onnxruntime-web)($|/)' \
   --ignore='^/node_modules/onnxruntime-node/bin/napi-v[0-9]+/(linux|win32|darwin/x64)($|/)' \
   --ignore='^/node_modules/@huggingface/transformers/dist/(ort-wasm.*|transformers(\.min)?\.js|transformers\.web.*)$'
@@ -23,8 +23,8 @@ npx --yes @electron/packager . "Bob the Notchling" --platform=darwin --arch=arm6
 # signing refuses. With this Mac's "Bob the Notchling Local" certificate when it's there (one stable identity,
 # so macOS keeps Bob's permissions across rebuilds), else ad hoc. Neither opens on other Macs: that needs a
 # Developer ID and notarization.
-BUILD=$(mktemp -d); APP="$BUILD/Bob the Notchling.app"
-ditto --norsrc --noextattr "dist/Bob the Notchling-darwin-arm64/Bob the Notchling.app" "$APP"
+BUILD=$(mktemp -d); APP="$BUILD/Lumi.app"
+ditto --norsrc --noextattr "dist/Lumi-darwin-arm64/Lumi.app" "$APP"
 xattr -cr "$APP"
 ID=$(security find-identity -p codesigning | grep -q '"Bob the Notchling Local"' && echo "Bob the Notchling Local" || echo -)
 OPTS=""
@@ -36,24 +36,24 @@ codesign --force --deep $OPTS --sign "$ID" "$APP"
 codesign --verify --deep --strict "$APP"
 echo "Signed with: $ID"
 if [ "$1" = "--install" ] || [ "$2" = "--install" ]; then
-  osascript -e 'quit app "Bob the Notchling"' 2>/dev/null || true
-  rm -rf "/Applications/Bob the Notchling.app"
-  ditto --norsrc --noextattr "$APP" "/Applications/Bob the Notchling.app"
-  echo "Installed: /Applications/Bob the Notchling.app"
+  osascript -e 'quit app "Lumi"' 2>/dev/null || true
+  rm -rf "/Applications/Lumi.app"
+  ditto --norsrc --noextattr "$APP" "/Applications/Lumi.app"
+  echo "Installed: /Applications/Lumi.app"
 fi
 if [ "$1" = "--dmg" ] || [ "$2" = "--dmg" ]; then
   # Drag-to-install disk image: the app next to a link to /Applications.
-  STAGE=$(mktemp -d); ditto --norsrc --noextattr "$APP" "$STAGE/Bob the Notchling.app"; ln -s /Applications "$STAGE/Applications"
+  STAGE=$(mktemp -d); ditto --norsrc --noextattr "$APP" "$STAGE/Lumi.app"; ln -s /Applications "$STAGE/Applications"
   VERSION=$(node -p "require('./package.json').version")
-  rm -f "dist/Bob-the-Notchling-$VERSION-arm64.dmg"
-  hdiutil create -volname "Bob the Notchling" -srcfolder "$STAGE" -fs HFS+ -format ULMO -ov "dist/Bob-the-Notchling-$VERSION-arm64.dmg" >/dev/null
+  rm -f "dist/Lumi-$VERSION-arm64.dmg"
+  hdiutil create -volname "Lumi" -srcfolder "$STAGE" -fs HFS+ -format ULMO -ov "dist/Lumi-$VERSION-arm64.dmg" >/dev/null
   rm -rf "$STAGE"
   if [ -n "$BOB_SIGN_IDENTITY" ] && [ -n "$BOB_NOTARY_PROFILE" ]; then
-    DMG="dist/Bob-the-Notchling-$VERSION-arm64.dmg"
+    DMG="dist/Lumi-$VERSION-arm64.dmg"
     codesign --force --timestamp --sign "$ID" "$DMG"
     xcrun notarytool submit "$DMG" --keychain-profile "$BOB_NOTARY_PROFILE" --wait
     xcrun stapler staple "$DMG"
     spctl --assess --type open --context context:primary-signature -v "$DMG"
   fi
-  echo "DMG: dist/Bob-the-Notchling-$VERSION-arm64.dmg"
+  echo "DMG: dist/Lumi-$VERSION-arm64.dmg"
 fi
